@@ -63,6 +63,8 @@ ONLINE_CHECK_CACHE_SECONDS: float = float(os.getenv("ONLINE_CHECK_CACHE_SECONDS"
 # Always-on local wake-word listener (100% local faster-whisper tiny, zero cloud quota)
 WAKE_WORD_ENABLED: bool = os.getenv("WAKE_WORD_ENABLED", "true").strip().lower() in ("1", "true", "yes")
 WAKE_WORD_PHRASE: str = os.getenv("WAKE_WORD_PHRASE", "echo maach").strip() or "echo maach"
+JARVIS_GREETING: str = os.getenv("JARVIS_GREETING", "Yes mapla, ready!").strip() or "Yes mapla, ready!"
+JARVIS_FOLLOWUP_SEC: float = float(os.getenv("JARVIS_FOLLOWUP_SEC", "6.0"))
 
 OS_NAME: str = platform.system()
 OS_RELEASE: str = platform.release()

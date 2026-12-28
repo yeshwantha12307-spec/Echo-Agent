@@ -44,7 +44,13 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageTk
 
-from config import WAKE_WORD_ENABLED, WAKE_WORD_PHRASE, mask_secrets
+from config import (
+    JARVIS_FOLLOWUP_SEC,
+    JARVIS_GREETING,
+    WAKE_WORD_ENABLED,
+    WAKE_WORD_PHRASE,
+    mask_secrets,
+)
 from wake_word import WakeWordListener
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -644,22 +650,64 @@ class EchoRoboHubApp:
             self.show()
         self.toggle_mic()
 
+    def _speak_brief_blocking(self, text: str) -> None:
+        """Speak short JARVIS greeting/reply via edge-tts + Win32 MCI playback (no extra deps)."""
+        clean = (text or "").strip()
+        if not clean:
+            return
+        tmp_path = None
+        try:
+            import asyncio
+            import tempfile
+            from voice import synthesize_speech_mp3
+
+            mp3_bytes = asyncio.run(synthesize_speech_mp3(clean))
+            if not mp3_bytes:
+                return
+            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+                tf.write(mp3_bytes)
+                tmp_path = tf.name
+            alias = f"echo_tts_{int(time.monotonic() * 1000)}"
+            winmm = ctypes.windll.winmm
+            winmm.mciSendStringW(f'open "{tmp_path}" type mpegvideo alias {alias}', None, 0, None)
+            winmm.mciSendStringW(f"play {alias} wait", None, 0, None)
+            winmm.mciSendStringW(f"close {alias}", None, 0, None)
+        except Exception:
+            pass
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+
+    def _pulse_crimson(self, steps: int = 4) -> None:
+        colors = ("#ef4444", "#7a1616", "#ff6b6b", "#ef4444")
+        for i in range(steps):
+            c = colors[i % len(colors)]
+            self.root.after(i * 110, lambda col=c: self._set_dot(col))
+
     def on_wake_triggered(self, phrase: str = WAKE_WORD_PHRASE) -> None:
-        """Handle local wake-word trigger: raise Robo Hub, chime, pulse dot & start Live Voice."""
+        """JARVIS activation: raise hub, crimson pulse, 2-tone chime, greeting, then Live Voice."""
         print(f'[WakeWord] Triggered: "{phrase}"', flush=True)
         self.show()
-        self._set_dot("#ef4444")  # brief crimson wake flash
-        # Subtle non-blocking confirmation chime on Windows
-        def _chime() -> None:
+        self._pulse_crimson(4)
+        self._show_reply(JARVIS_GREETING, tag="JARVIS")
+
+        def _greet_and_listen() -> None:
             try:
                 import winsound
 
-                winsound.Beep(880, 75)
+                winsound.Beep(660, 55)
+                winsound.Beep(990, 75)
             except Exception:
                 pass
-        threading.Thread(target=_chime, daemon=True).start()
-        if not self._live_mode and not self._recording:
-            self.root.after(140, self.toggle_live_mode)
+            self._speak_brief_blocking(JARVIS_GREETING)
+            time.sleep(0.30)  # prevent mic from hearing own greeting
+            if not self._live_mode and not self._recording:
+                self.root.after(0, lambda: self.toggle_live_mode(followup_mode=True))
+
+        threading.Thread(target=_greet_and_listen, daemon=True).start()
 
     def _poll_health(self) -> None:
         def _check() -> None:
@@ -816,7 +864,7 @@ class EchoRoboHubApp:
         self._audio_frames = []
         self._upload_audio_frames(frames)
 
-    def toggle_live_mode(self) -> None:
+    def toggle_live_mode(self, followup_mode: bool = False) -> None:
         if self._live_mode:
             self._live_mode = False
             self._stop_live_evt.set()
@@ -826,6 +874,7 @@ class EchoRoboHubApp:
             return
 
         self._live_mode = True
+        self._live_followup = bool(followup_mode)
         self._stop_live_evt.clear()
         self.live_btn.config(bg="#064e3b", fg="#34d399")
         self._set_dot(CYAN_DOT)
@@ -849,6 +898,7 @@ class EchoRoboHubApp:
                 onset = 0
                 speech = False
                 silence_start = 0.0
+                wait_start = time.monotonic()
                 preroll: deque = deque(maxlen=LIVE_PREROLL_CHUNKS)
                 buf: list = []
                 while self._live_mode and not self._stop_live_evt.is_set() and not self._busy:
@@ -857,6 +907,11 @@ class EchoRoboHubApp:
                     now = time.monotonic()
                     if not speech:
                         preroll.append(data.copy())
+                        # Follow-up window: return cleanly to passive wake-word listening if silent
+                        if getattr(self, "_live_followup", False) and (now - wait_start) >= JARVIS_FOLLOWUP_SEC:
+                            print(f"[WakeWord] Follow-up timeout ({JARVIS_FOLLOWUP_SEC}s) — returning to passive.", flush=True)
+                            self.root.after(0, self.toggle_live_mode)
+                            return
                     if rms >= LIVE_RMS_THRESHOLD:
                         onset += 1
                         silence_start = 0.0

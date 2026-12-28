@@ -16,11 +16,11 @@ from typing import Callable
 
 SAMPLE_RATE = 16000
 BLOCK_SEC = 0.1
-DEFAULT_RMS_THRESHOLD = 0.024
+DEFAULT_RMS_THRESHOLD = 0.016
 MIN_BURST_SEC = 0.5
 MAX_BURST_SEC = 2.2
 END_SILENCE_SEC = 0.45
-DEFAULT_COOLDOWN_SEC = 3.0
+DEFAULT_COOLDOWN_SEC = 2.0
 
 # Fuzzy/phonetic aliases commonly produced by tiny Whisper for "echo maach"
 WAKE_ALIASES: tuple[str, ...] = (
@@ -28,13 +28,17 @@ WAKE_ALIASES: tuple[str, ...] = (
     "echo mach",
     "echo machi",
     "echo match",
+    "echo march",
+    "echo much",
+    "echo max",
+    "eco maach",
     "eco mach",
     "eco match",
-    "echo max",
-    "echo much",
-    "eco maach",
+    "eco march",
+    "eco much",
     "hey echo",
     "hi echo",
+    "ok echo",
 )
 
 
@@ -128,13 +132,22 @@ class WakeWordListener:
     def _transcribe_burst(self, pcm_float32) -> str:
         try:
             model = self._get_model()
-            segments, _info = model.transcribe(
-                pcm_float32,
-                language="en",
-                beam_size=1,
-                vad_filter=False,
-                without_timestamps=True,
-            )
+            try:
+                segments, _info = model.transcribe(
+                    pcm_float32,
+                    language="en",
+                    beam_size=1,
+                    vad_filter=True,
+                    without_timestamps=True,
+                )
+            except Exception:
+                segments, _info = model.transcribe(
+                    pcm_float32,
+                    language="en",
+                    beam_size=1,
+                    vad_filter=False,
+                    without_timestamps=True,
+                )
             return " ".join((seg.text or "").strip() for seg in segments).strip()
         except Exception:
             return ""
@@ -205,9 +218,16 @@ class WakeWordListener:
         now = time.monotonic()
         if (now - self._last_trigger_ts) < self.cooldown_sec:
             return
+        try:
+            import numpy as np
+
+            burst_rms = float(np.sqrt(np.mean(pcm_float32 * pcm_float32)))
+        except Exception:
+            burst_rms = 0.0
         text = self._transcribe_burst(pcm_float32)
         if not text:
             return
+        print(f'[WakeWord] Burst rms={burst_rms:.4f} -> "{text}"', flush=True)
         matched, variant = matches_wake_phrase(text, self.phrase)
         if matched:
             self._last_trigger_ts = now
