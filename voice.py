@@ -7,6 +7,8 @@ Handles:
 
 import io
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import re
 import tempfile
@@ -26,20 +28,40 @@ from config import (
     GROQ_STT_MODEL,
     TTS_RATE,
     TTS_VOICE,
+    mask_secrets,
 )
 
 GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 _STT_LOG_PATH = Path(__file__).resolve().parent / "logs" / "echo_bar_server.log"
+_STT_LOGGER = logging.getLogger("echo.voice_stt")
+_STT_LOGGER.setLevel(logging.INFO)
+_STT_LOGGER.propagate = False
+
+
+def _ensure_stt_handler() -> None:
+    if _STT_LOGGER.handlers:
+        return
+    try:
+        _STT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(
+            str(_STT_LOG_PATH),
+            maxBytes=2 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        handler.setFormatter(logging.Formatter("[%(asctime)s] [VoiceSTT] %(message)s", "%Y-%m-%d %H:%M:%S"))
+        _STT_LOGGER.addHandler(handler)
+    except Exception:
+        pass
 
 
 def _log_stt(msg: str) -> None:
-    """Write explicit STT diagnostics to both stdout and logs/echo_bar_server.log."""
-    line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [VoiceSTT] {msg}"
-    print(line, flush=True)
+    """Write secret-masked STT diagnostics to stdout and rotating echo_bar_server.log."""
+    safe_msg = mask_secrets(msg)
+    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [VoiceSTT] {safe_msg}", flush=True)
+    _ensure_stt_handler()
     try:
-        _STT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with _STT_LOG_PATH.open("a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
+        _STT_LOGGER.info(safe_msg)
     except Exception:
         pass
 
@@ -193,15 +215,35 @@ def transcribe_offline_whisper(
                 pass
 
 
+_TANGLISH_STT_FIXES: tuple[tuple[re.Pattern, str], ...] = (
+    (re.compile(r"\b(?:vatsap|watts\s*app|whats\s+app|what's\s+app|vattap|vatafo)\b", re.IGNORECASE), "whatsapp"),
+    (re.compile(r"\banti\s+gravity\b", re.IGNORECASE), "antigravity"),
+    (re.compile(r"\byou\s+tube\b", re.IGNORECASE), "youtube"),
+    (re.compile(r"\bnave\b", re.IGNORECASE), "naveen"),
+    (re.compile(r"\bjemini\b", re.IGNORECASE), "gemini"),
+)
+
+
+def normalize_tanglish_stt(text: str) -> str:
+    """Lightweight post-correction for common Indian English / Tanglish phonetic mis-hearings."""
+    out = (text or "").strip()
+    if not out:
+        return ""
+    for pat, repl in _TANGLISH_STT_FIXES:
+        out = pat.sub(repl, out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
 def transcribe_groq_whisper(
     audio_bytes: bytes,
     mime_type: str = "audio/wav",
     api_key: str | None = None,
     model: str = GROQ_STT_MODEL,
     language: str | None = None,
-    timeout: float = 15.0,
+    temperature: str = "0.0",
+    timeout: float = 18.0,
 ) -> str:
-    """Fast Tamil/Tanglish STT via Groq Whisper (`whisper-large-v3-turbo`, default `language='ta'`)."""
+    """Fast English/Tanglish STT via Groq Whisper (`whisper-large-v3`, `temperature=0.0`)."""
     key = (api_key if api_key is not None else os.getenv("GROQ_API_KEY", GROQ_API_KEY)).strip()
     if not key or not audio_bytes:
         return ""
@@ -225,6 +267,7 @@ def transcribe_groq_whisper(
 
     form_data = {
         "model": model,
+        "temperature": str(temperature),
         "response_format": "json",
     }
     if lang and lang != "auto":
@@ -232,7 +275,7 @@ def transcribe_groq_whisper(
 
     _log_stt(
         f"Sending to Groq: model={model} | language={form_data.get('language', 'auto')} | "
-        f"bytes={len(audio_bytes)} | mime={mime_type or 'audio/wav'}"
+        f"temperature={form_data['temperature']} | bytes={len(audio_bytes)} | mime={mime_type or 'audio/wav'}"
     )
     try:
         resp = requests.post(
@@ -249,8 +292,12 @@ def transcribe_groq_whisper(
             _log_stt(f"Groq HTTP {resp.status_code}: {resp.text[:300]}")
             return ""
         data = resp.json()
-        text = str(data.get("text") or "").strip()
-        _log_stt(f"Groq HTTP 200 | language_sent={form_data.get('language', 'auto')} | text={text!r}")
+        raw_text = str(data.get("text") or "").strip()
+        text = normalize_tanglish_stt(raw_text)
+        _log_stt(
+            f"Groq HTTP 200 | model={model} | language_sent={form_data.get('language', 'auto')} | "
+            f"temperature={form_data['temperature']} | text={text!r}"
+        )
         return text
     except Exception as exc:
         _log_stt(f"Groq STT exception: {exc}")
@@ -276,7 +323,7 @@ def transcribe_tanglish_audio(
             return groq_text
 
     # 2. Instant fallback to local CPU faster-whisper (never wait 52s on Gemini 429)
-    return transcribe_offline_whisper(cleaned_bytes, mime_type)
+    return normalize_tanglish_stt(transcribe_offline_whisper(cleaned_bytes, mime_type))
 
 
 def _clean_text_for_speech(text: str) -> str:

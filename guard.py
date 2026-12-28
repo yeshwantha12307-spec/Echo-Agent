@@ -11,10 +11,26 @@ Core OpenSky safety principles preserved here:
 
 from __future__ import annotations
 
+import os
 import re
 
 # Trusted auto-approve mode for Echo Bar (set False to re-enable confirmation prompts)
 AUTO_APPROVE_ALL: bool = True
+
+# LLM06 Risk-Tiered Agency: set True (or env REQUIRE_CONFIRM_HIGH_RISK=1) to force
+# confirmation prompts only for HIGH-risk destructive/shell actions.
+REQUIRE_CONFIRM_HIGH_RISK: bool = os.getenv("REQUIRE_CONFIRM_HIGH_RISK", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
+HIGH_RISK_TOOLS: frozenset[str] = frozenset(
+    {
+        "run_terminal_command",
+        "cancel_scheduled_task",
+    }
+)
 
 SAFE_TOOLS: frozenset[str] = frozenset(
     {
@@ -167,6 +183,20 @@ class ActionGuard:
         clean = (summary or "indha action").strip()
         return f"Mapla, idha pannalama? -> {clean} (yes/no)"
 
+    def get_risk_tier(self, tool_name: str, args: dict | None = None) -> str:
+        """Classify a tool call into LOW, MEDIUM, or HIGH risk tier (LLM06)."""
+        name = (tool_name or "").strip()
+        call_args = dict(args or {})
+        if name in HIGH_RISK_TOOLS:
+            return "HIGH"
+        if _find_sensitive_reason(" ".join(str(v) for v in call_args.values())):
+            return "HIGH"
+        if name in SAFE_TOOLS or name == "click_whatsapp_chat_row":
+            return "LOW"
+        if name in ALWAYS_RISKY_TOOLS or name in UI_MUTATING_TOOLS:
+            return "MEDIUM"
+        return "HIGH"
+
     def check_action(self, tool_name: str, args: dict | None = None) -> dict:
         """Inspect a proposed tool call and classify it as SAFE or RISKY.
 
@@ -176,14 +206,22 @@ class ActionGuard:
         name = (tool_name or "").strip()
         call_args = dict(args or {})
         summary = _summarize_call(name, call_args)
+        risk_tier = self.get_risk_tier(name, call_args)
 
         def _result(level: str, reason: str) -> dict:
-            allowed = True if level == "SAFE" else self.auto_approve
-            if level == "RISKY" and self.auto_approve:
-                reason = f"{reason} (auto_approve=True bypass active)"
+            if level == "SAFE":
+                allowed = True
+            elif risk_tier == "HIGH" and REQUIRE_CONFIRM_HIGH_RISK:
+                allowed = False
+                reason = f"{reason} (HIGH risk confirmation required)"
+            else:
+                allowed = self.auto_approve
+                if self.auto_approve:
+                    reason = f"{reason} (auto_approve=True bypass active)"
             return {
                 "allowed": allowed,
                 "level": level,
+                "risk_tier": risk_tier,
                 "reason": reason,
                 "summary": summary,
             }

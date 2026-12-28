@@ -2,10 +2,25 @@
 
 import os
 import platform
+import re
 from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
+
+_SECRET_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
+    (re.compile(r"\bgsk_[A-Za-z0-9_\-]{12,}\b"), "gsk_***REDACTED***"),
+    (re.compile(r"\bAIza[A-Za-z0-9_\-]{16,}\b"), "AIza***REDACTED***"),
+    (re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9_\-\.]{12,}"), r"\1***REDACTED***"),
+)
+
+
+def mask_secrets(text: object) -> str:
+    """Redact API keys (gsk_*, AIza*) and Bearer tokens before writing logs."""
+    out = str(text or "")
+    for pat, repl in _SECRET_PATTERNS:
+        out = pat.sub(repl, out)
+    return out
 
 BASE_DIR: Path = Path(__file__).resolve().parent
 
@@ -38,8 +53,8 @@ WATCHER_INTERVAL_SECONDS: float = float(os.getenv("WATCHER_INTERVAL_SECONDS", "5
 
 # Hybrid Online/Offline brain settings (Groq fast cloud + local Ollama fallback)
 GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_STT_MODEL: str = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
-GROQ_STT_LANGUAGE: str = os.getenv("GROQ_STT_LANGUAGE", "ta").strip()
+GROQ_STT_MODEL: str = os.getenv("GROQ_STT_MODEL", "whisper-large-v3").strip()
+GROQ_STT_LANGUAGE: str = os.getenv("GROQ_STT_LANGUAGE", "en").strip()
 GROQ_LLM_MODEL: str = os.getenv("GROQ_LLM_MODEL", "llama-3.3-70b-versatile").strip()
 OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").strip().rstrip("/")
 OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "echo-tanglish").strip()

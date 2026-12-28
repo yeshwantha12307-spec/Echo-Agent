@@ -5,10 +5,12 @@ Future phases can register additional tools here (Playwright browser automation,
 PyAutoGUI + Vision GUI control, MCP clients for Gmail/Calendar/Drive, image gen).
 """
 
+import shlex
 import subprocess
 from config import COMMAND_TIMEOUT_SECONDS
 
 MAX_OUTPUT_CHARS = 4000
+_SHELL_META_CHARS = ("|", ">", "<", "&", ";", "%", "^", "`", "$(")
 
 
 def _truncate(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
@@ -18,7 +20,7 @@ def _truncate(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:
 
 
 def run_terminal_command(command: str) -> str:
-    """Execute a shell/terminal command on the host laptop and return its output.
+    """Execute a terminal command safely, preferring `shell=False` argv lists when possible.
 
     Args:
         command: The exact shell command to run (Windows cmd/PowerShell or POSIX shell).
@@ -26,13 +28,26 @@ def run_terminal_command(command: str) -> str:
     Returns:
         A formatted string containing the exit code, stdout, and stderr.
     """
-    if not command or not command.strip():
-        return "ERROR: Empty command provided."
+    raw = (command or "").strip()
+    if not raw or "\x00" in raw:
+        return "ERROR: Empty or invalid command provided."
+
+    use_shell = any(tok in raw for tok in _SHELL_META_CHARS)
+    run_target: str | list[str] = raw
+    if not use_shell:
+        try:
+            argv = shlex.split(raw, posix=False)
+            if argv:
+                run_target = argv
+            else:
+                use_shell = True
+        except ValueError:
+            use_shell = True
 
     try:
         completed = subprocess.run(
-            command,
-            shell=True,
+            run_target,
+            shell=use_shell,
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -13,12 +13,14 @@ Endpoints:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import secrets
 from typing import Any, Literal
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -61,11 +63,49 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+TOKEN_FILE = BASE_DIR / "logs" / ".bar_session_token"
+_ALLOWED_HOSTS = frozenset({"127.0.0.1:8765", "localhost:8765", "127.0.0.1", "localhost"})
+_ALLOWED_ORIGINS = frozenset({"http://127.0.0.1:8765", "http://localhost:8765", ""})
+
+
+def _init_session_token() -> str:
+    token = os.getenv("ECHO_BAR_TOKEN", "").strip()
+    if not token:
+        token = secrets.token_urlsafe(32)
+        os.environ["ECHO_BAR_TOKEN"] = token
+    try:
+        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        TOKEN_FILE.write_text(token, encoding="utf-8")
+    except Exception:
+        pass
+    return token
+
+
+SESSION_TOKEN = _init_session_token()
+
+
 @app.middleware("http")
-async def _no_cache_ui_headers(request: Request, call_next):
-    """Prevent WebView2 from serving stale cached index.html / styles.css / app.js."""
-    response = await call_next(request)
+async def _security_and_no_cache_middleware(request: Request, call_next):
+    """Enforce localhost Host/Origin CSRF guard, per-session Bearer auth on POST /api/*, and security headers."""
     path = request.url.path
+    host = (request.headers.get("host") or "").strip().lower()
+    origin = (request.headers.get("origin") or "").strip().lower()
+
+    if host and host not in _ALLOWED_HOSTS:
+        return JSONResponse({"status": "error", "detail": "Invalid Host header."}, status_code=403)
+    if origin and origin not in _ALLOWED_ORIGINS:
+        return JSONResponse({"status": "error", "detail": "Forbidden Origin."}, status_code=403)
+
+    if request.method == "POST" and path.startswith("/api/"):
+        auth_hdr = (request.headers.get("authorization") or "").strip()
+        expected = f"Bearer {SESSION_TOKEN}"
+        same_origin_ui = origin in ("http://127.0.0.1:8765", "http://localhost:8765")
+        if not same_origin_ui and auth_hdr != expected:
+            return JSONResponse({"status": "error", "detail": "Unauthorized: invalid or missing Bearer token."}, status_code=401)
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
     if path == "/" or path.startswith("/ui/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
         response.headers["Pragma"] = "no-cache"

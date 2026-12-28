@@ -27,7 +27,10 @@ from collections import deque
 import ctypes.wintypes as wintypes
 import io
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import os
+import secrets
 import sys
 import threading
 import time
@@ -39,8 +42,29 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageTk
 
+from config import mask_secrets
+
 BASE_DIR = Path(__file__).resolve().parent
 LOGO_PATH = BASE_DIR / "static" / "echo_logo.png"
+TOKEN_FILE = BASE_DIR / "logs" / ".bar_session_token"
+
+
+def _get_session_token() -> str:
+    """Return shared per-session Bearer token for local bridge POST /api/* calls."""
+    tok = os.getenv("ECHO_BAR_TOKEN", "").strip()
+    if tok:
+        return tok
+    if TOKEN_FILE.exists():
+        try:
+            tok = TOKEN_FILE.read_text(encoding="utf-8").strip()
+            if tok:
+                os.environ["ECHO_BAR_TOKEN"] = tok
+                return tok
+        except Exception:
+            pass
+    tok = secrets.token_urlsafe(32)
+    os.environ["ECHO_BAR_TOKEN"] = tok
+    return tok
 
 SERVER_HOST = "127.0.0.1"
 SERVER_PORT = 8765
@@ -76,12 +100,14 @@ MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
 MOD_NOREPEAT = 0x4000
+VK_SPACE = 0x20
 VK_E = 0x45
 VK_M = 0x4D
 WM_HOTKEY = 0x0312
 WM_QUIT = 0x0012
-HOTKEY_TOGGLE_ID = 0xEC01
-HOTKEY_MIC_ID = 0xEC02
+HOTKEY_TOGGLE_ID = 0xEC01      # Ctrl+Shift+E (secondary toggle)
+HOTKEY_MIC_ID = 0xEC02         # Ctrl+Shift+M (mic / live)
+HOTKEY_TOGGLE_ALT_ID = 0xEC03  # Ctrl+Alt+Space (primary zero-conflict toggle)
 
 # Voice / Live mode settings (tuned for AirBass Earbuds / Bluetooth HFP ambient ~0.008)
 SAMPLE_RATE = 16000
@@ -89,19 +115,47 @@ LIVE_RMS_THRESHOLD = 0.028
 LIVE_ONSET_CHUNKS = 3
 LIVE_PREROLL_CHUNKS = 5  # ~0.5s pre-roll so word onset is never clipped
 LIVE_SILENCE_SEC = 5.0
+MIN_CLIP_RMS = 0.012
+MIN_CLIP_DURATION_SEC = 0.35
+
+
+class _RotatingMaskingStream:
+    """Redirect pythonw stdout/stderr to a 2MB x 3 rotating log file with secret masking."""
+
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._logger = logging.getLogger("echo.bar_native")
+        self._logger.setLevel(logging.INFO)
+        self._logger.propagate = False
+        if not self._logger.handlers:
+            h = RotatingFileHandler(str(path), maxBytes=2 * 1024 * 1024, backupCount=3, encoding="utf-8")
+            h.setFormatter(logging.Formatter("%(message)s"))
+            self._logger.addHandler(h)
+
+    def write(self, data: str) -> int:
+        if not data:
+            return 0
+        for line in data.splitlines():
+            if line.strip():
+                self._logger.info(mask_secrets(line))
+        return len(data)
+
+    def flush(self) -> None:
+        for h in self._logger.handlers:
+            try:
+                h.flush()
+            except Exception:
+                pass
 
 
 def _ensure_pythonw_logging() -> None:
     if sys.stdout is not None and sys.stderr is not None:
         return
-    logs_dir = BASE_DIR / "logs"
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    log_path = logs_dir / "echo_bar_native.log"
-    fh = log_path.open("a", encoding="utf-8", buffering=1)
+    stream = _RotatingMaskingStream(BASE_DIR / "logs" / "echo_bar_native.log")
     if sys.stdout is None:
-        sys.stdout = fh
+        sys.stdout = stream
     if sys.stderr is None:
-        sys.stderr = fh
+        sys.stderr = stream
 
 
 def _acquire_single_instance_mutex() -> bool:
@@ -161,13 +215,14 @@ def ensure_backend_ready(max_wait_sec: float = 15.0) -> bool:
 
 
 class GlobalHotkeyListener:
-    """Win32 `RegisterHotKey` listener for `Ctrl+Shift+E` and `Ctrl+Shift+M`."""
+    """Win32 `RegisterHotKey` listener for `Ctrl+Alt+Space`, `Ctrl+Shift+E`, and `Ctrl+Shift+M`."""
 
     def __init__(self, on_toggle, on_mic):
         self._on_toggle = on_toggle
         self._on_mic = on_mic
         self._thread: threading.Thread | None = None
         self._thread_id: int | None = None
+        self.alt_space_registered = False
         self.toggle_registered = False
         self.mic_registered = False
         self.mic_label = "Ctrl+Shift+M"
@@ -176,6 +231,7 @@ class GlobalHotkeyListener:
     def start(self, timeout: float = 1.5) -> dict[str, bool | str]:
         if self._thread and self._thread.is_alive():
             return {
+                "ctrl_alt_space": self.alt_space_registered,
                 "ctrl_shift_e": self.toggle_registered,
                 "mic_registered": self.mic_registered,
                 "mic_hotkey": self.mic_label,
@@ -185,6 +241,7 @@ class GlobalHotkeyListener:
         self._thread.start()
         self._ready.wait(timeout=timeout)
         return {
+            "ctrl_alt_space": self.alt_space_registered,
             "ctrl_shift_e": self.toggle_registered,
             "mic_registered": self.mic_registered,
             "mic_hotkey": self.mic_label,
@@ -195,6 +252,11 @@ class GlobalHotkeyListener:
         kernel32 = ctypes.windll.kernel32
         self._thread_id = kernel32.GetCurrentThreadId()
 
+        self.alt_space_registered = bool(
+            user32.RegisterHotKey(
+                None, HOTKEY_TOGGLE_ALT_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE
+            )
+        )
         self.toggle_registered = bool(
             user32.RegisterHotKey(
                 None, HOTKEY_TOGGLE_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_E
@@ -211,7 +273,7 @@ class GlobalHotkeyListener:
                 break
         self._ready.set()
 
-        if not self.toggle_registered and not self.mic_registered:
+        if not self.alt_space_registered and not self.toggle_registered and not self.mic_registered:
             return
 
         msg = wintypes.MSG()
@@ -219,7 +281,7 @@ class GlobalHotkeyListener:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
                 if msg.message == WM_HOTKEY:
                     try:
-                        if msg.wParam == HOTKEY_TOGGLE_ID:
+                        if msg.wParam in (HOTKEY_TOGGLE_ALT_ID, HOTKEY_TOGGLE_ID):
                             self._on_toggle()
                         elif msg.wParam == HOTKEY_MIC_ID:
                             self._on_mic()
@@ -228,10 +290,13 @@ class GlobalHotkeyListener:
                 user32.TranslateMessage(ctypes.byref(msg))
                 user32.DispatchMessageW(ctypes.byref(msg))
         finally:
+            if self.alt_space_registered:
+                user32.UnregisterHotKey(None, HOTKEY_TOGGLE_ALT_ID)
             if self.toggle_registered:
                 user32.UnregisterHotKey(None, HOTKEY_TOGGLE_ID)
             if self.mic_registered:
                 user32.UnregisterHotKey(None, HOTKEY_MIC_ID)
+            self.alt_space_registered = False
             self.toggle_registered = False
             self.mic_registered = False
 
@@ -245,10 +310,14 @@ class GlobalHotkeyListener:
 
 def _post_json(url: str, payload: dict, timeout: float = 120.0) -> dict:
     data = json.dumps(payload).encode("utf-8")
+    token = _get_session_token()
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+        },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -257,6 +326,7 @@ def _post_json(url: str, payload: dict, timeout: float = 120.0) -> dict:
 
 def _post_audio_wav(wav_bytes: bytes, timeout: float = 120.0) -> dict:
     boundary = "----EchoDriveBoundary7MA4YWxkTrZu0gW"
+    token = _get_session_token()
     body = (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="audio"; filename="echo_voice.wav"\r\n'
@@ -265,7 +335,10 @@ def _post_audio_wav(wav_bytes: bytes, timeout: float = 120.0) -> dict:
     req = urllib.request.Request(
         VOICE_URL,
         data=body,
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Authorization": f"Bearer {token}",
+        },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -340,7 +413,10 @@ class EchoRoboHubApp:
         hk = self.hotkey.start()
         print(
             f"[EchoBarNative] Transparent tk Robo Hub ready | "
-            f"Ctrl+Shift+E={hk['ctrl_shift_e']} | {hk['mic_hotkey']}={hk['mic_registered']}"
+            f"Ctrl+Alt+Space={hk['ctrl_alt_space']} | "
+            f"Ctrl+Shift+E={hk['ctrl_shift_e']} | "
+            f"{hk['mic_hotkey']}={hk['mic_registered']}",
+            flush=True,
         )
 
         self._poll_health()
@@ -527,8 +603,10 @@ class EchoRoboHubApp:
 
     def show(self) -> None:
         self.root.deiconify()
+        self.root.attributes("-topmost", False)
         self.root.attributes("-topmost", True)
         self.root.lift()
+        self.root.focus_force()
         self.entry.focus_force()
         self._visible = True
 
@@ -596,6 +674,19 @@ class EchoRoboHubApp:
         rms = float(np.sqrt(np.mean(pcm * pcm)))
         peak = float(np.max(np.abs(pcm)))
         duration_sec = float(len(pcm)) / float(SAMPLE_RATE)
+
+        dev_name = "unknown"
+        dev_sr = SAMPLE_RATE
+        try:
+            import sounddevice as sd
+
+            d_in = sd.default.device[0]
+            dev_info = sd.query_devices(d_in)
+            dev_name = str(dev_info.get("name") or "unknown")
+            dev_sr = int(dev_info.get("default_samplerate") or SAMPLE_RATE)
+        except Exception:
+            pass
+
         pcm_i16 = (np.clip(pcm, -1.0, 1.0) * 32767.0).astype(np.int16)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as wf:
@@ -605,9 +696,19 @@ class EchoRoboHubApp:
             wf.writeframes(pcm_i16.tobytes())
         wav_bytes = buf.getvalue()
         print(
-            f"[EchoBarNative] Uploading voice clip: dur={duration_sec:.2f}s | "
-            f"bytes={len(wav_bytes)} | rms={rms:.4f} | peak={peak:.4f}"
+            f"[EchoBarNative] Mic='{dev_name}' (native_sr={dev_sr}, rec_sr={SAMPLE_RATE}) | "
+            f"dur={duration_sec:.2f}s | bytes={len(wav_bytes)} | rms={rms:.4f} | peak={peak:.4f}",
+            flush=True,
         )
+        if duration_sec < MIN_CLIP_DURATION_SEC or rms < MIN_CLIP_RMS:
+            print(
+                f"[EchoBarNative] Skipping quiet/short clip (dur={duration_sec:.2f}s, rms={rms:.4f})",
+                flush=True,
+            )
+            self._set_dot(GREEN_DOT)
+            self._show_reply("Konjam satham-a pesu machi (clip too quiet/short).", tag="Mic")
+            self._sync_controls_visibility()
+            return
 
         self._busy = True
         self._set_dot(CYAN_DOT)
@@ -772,6 +873,7 @@ def main() -> int:
     if not _acquire_single_instance_mutex():
         print("[EchoBarNative] Another instance is already running — exiting.")
         return 0
+    _get_session_token()
     if not ensure_backend_ready(max_wait_sec=15.0):
         print("[EchoBarNative] ERROR: echo_bar_server failed to respond on /api/health.")
         return 1
