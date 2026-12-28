@@ -60,6 +60,10 @@ OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").strip().rstr
 OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "echo-tanglish").strip()
 ONLINE_CHECK_CACHE_SECONDS: float = float(os.getenv("ONLINE_CHECK_CACHE_SECONDS", "10"))
 
+# Always-on local wake-word listener (100% local faster-whisper tiny, zero cloud quota)
+WAKE_WORD_ENABLED: bool = os.getenv("WAKE_WORD_ENABLED", "true").strip().lower() in ("1", "true", "yes")
+WAKE_WORD_PHRASE: str = os.getenv("WAKE_WORD_PHRASE", "echo maach").strip() or "echo maach"
+
 OS_NAME: str = platform.system()
 OS_RELEASE: str = platform.release()
 

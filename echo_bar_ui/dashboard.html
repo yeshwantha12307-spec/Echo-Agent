@@ -428,6 +428,7 @@
               <span id="pillFallback" class="meta-pill">Fallback: Ollama (echo-tanglish)</span>
               <span id="pillStt" class="meta-pill">STT Model: Whisper-large-v3</span>
               <span id="pillLang" class="meta-pill">Language: English / Tanglish</span>
+              <span id="pillWake" class="meta-pill">Wake: "Echo Maach"</span>
             </div>
           </div>
           <div class="topbar-right">
@@ -445,6 +446,7 @@
             <div class="kv"><span class="k">Audio Input</span><span id="micName" class="v">Default Microphone</span></div>
             <div class="kv"><span class="k">Silence Cutoff</span><span id="silenceCutoff" class="v">5.0s</span></div>
             <div class="kv"><span class="k">RMS Threshold</span><span id="rmsThreshold" class="v">0.012</span></div>
+            <div class="kv"><span class="k">Wake Word</span><span id="wakeWordStatus" class="tag crimson">"Echo Maach" · ON</span></div>
             <div class="kv"><span class="k">Status</span><span class="tag">Ready &amp; Listening</span></div>
           </div>
 
@@ -547,6 +549,9 @@
           document.getElementById("micName").textContent = s.mic_name || "Default Microphone";
           document.getElementById("silenceCutoff").textContent = s.silence_cutoff || "5.0s";
           document.getElementById("rmsThreshold").textContent = s.rms_threshold || "0.012";
+          const wwLabel = s.wake_word_phrase || "echo maach";
+          document.getElementById("pillWake").textContent = `Wake: "${wwLabel}" ${s.wake_word_enabled ? "ON" : "OFF"}`;
+          document.getElementById("wakeWordStatus").textContent = `"${wwLabel}" · ${s.wake_word_enabled ? "ON" : "OFF"}`;
           document.getElementById("riskPolicy").textContent = s.require_confirm_high_risk ? "CONFIRM HIGH RISK" : "AUTO_APPROVE_ALL";
           document.getElementById("nativeLog").textContent = s.native_log || "(empty)";
           document.getElementById("serverLog").textContent = s.server_log || "(empty)";

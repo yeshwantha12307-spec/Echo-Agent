@@ -34,6 +34,8 @@ from config import (
     GROQ_STT_LANGUAGE,
     GROQ_STT_MODEL,
     OLLAMA_MODEL,
+    WAKE_WORD_ENABLED,
+    WAKE_WORD_PHRASE,
     mask_secrets,
 )
 from echo_loop import EchoActionLoop, up_to_next_look
@@ -579,6 +581,8 @@ def api_dashboard_status() -> dict:
         "mic_name": _default_mic_name(),
         "silence_cutoff": "5.0s",
         "rms_threshold": "0.012",
+        "wake_word_enabled": bool(WAKE_WORD_ENABLED),
+        "wake_word_phrase": WAKE_WORD_PHRASE,
         "native_log": _tail_masked_log(logs_dir / "echo_bar_native.log"),
         "server_log": _tail_masked_log(logs_dir / "echo_bar_server.log"),
     }

@@ -44,7 +44,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageTk
 
-from config import mask_secrets
+from config import WAKE_WORD_ENABLED, WAKE_WORD_PHRASE, mask_secrets
+from wake_word import WakeWordListener
 
 BASE_DIR = Path(__file__).resolve().parent
 LOGO_PATH = BASE_DIR / "static" / "echo_logo.png"
@@ -421,6 +422,15 @@ class EchoRoboHubApp:
             flush=True,
         )
 
+        self.wake_listener = WakeWordListener(
+            on_wake=lambda phrase: self.root.after(0, lambda: self.on_wake_triggered(phrase)),
+            phrase=WAKE_WORD_PHRASE,
+            is_busy_fn=lambda: bool(self._busy or self._recording or self._live_mode),
+            enabled=WAKE_WORD_ENABLED,
+        )
+        if WAKE_WORD_ENABLED:
+            self.wake_listener.start()
+
         self._poll_health()
 
     def _build_ui(self) -> None:
@@ -633,6 +643,23 @@ class EchoRoboHubApp:
         if not self._visible:
             self.show()
         self.toggle_mic()
+
+    def on_wake_triggered(self, phrase: str = WAKE_WORD_PHRASE) -> None:
+        """Handle local wake-word trigger: raise Robo Hub, chime, pulse dot & start Live Voice."""
+        print(f'[WakeWord] Triggered: "{phrase}"', flush=True)
+        self.show()
+        self._set_dot("#ef4444")  # brief crimson wake flash
+        # Subtle non-blocking confirmation chime on Windows
+        def _chime() -> None:
+            try:
+                import winsound
+
+                winsound.Beep(880, 75)
+            except Exception:
+                pass
+        threading.Thread(target=_chime, daemon=True).start()
+        if not self._live_mode and not self._recording:
+            self.root.after(140, self.toggle_live_mode)
 
     def _poll_health(self) -> None:
         def _check() -> None:
@@ -872,6 +899,11 @@ class EchoRoboHubApp:
     def quit(self) -> None:
         self._live_mode = False
         self._stop_live_evt.set()
+        if getattr(self, "wake_listener", None) is not None:
+            try:
+                self.wake_listener.stop()
+            except Exception:
+                pass
         if self._audio_stream is not None:
             try:
                 self._audio_stream.stop()
