@@ -3,184 +3,649 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>EchoDrive Dashboard</title>
+    <title>EchoDrive AI — Dashboard</title>
     <link rel="icon" type="image/png" href="/static/echo_logo.png" />
     <style>
       :root {
-        --bg: #050814;
-        --card: rgba(13, 20, 40, 0.78);
-        --border: rgba(255, 255, 255, 0.1);
-        --cyan: #00f5d4;
-        --indigo: #6366f1;
-        --ok: #10b981;
-        --warn: #f59e0b;
-        --err: #ef4444;
-        --text: #f8fafc;
-        --muted: #94a3b8;
+        --bg: #000000;
+        --surface: #060608;
+        --card: #09090b;
+        --hairline: rgba(255, 255, 255, 0.08);
+        --hairline-strong: rgba(255, 255, 255, 0.14);
+        --text: #f4f1ea;
+        --white: #ffffff;
+        --muted: #a1a1aa;
+        --navy: #003049;
+        --navy-glow: rgba(0, 48, 73, 0.45);
+        --crimson: #7a1616;
+        --crimson-dark: #5b1111;
+        --crimson-glow: rgba(122, 22, 22, 0.45);
+        --ok: #d4e8dc;
       }
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      body {
-        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-        background:
-          radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.22), transparent 42%),
-          radial-gradient(circle at 85% 90%, rgba(0, 245, 212, 0.14), transparent 45%),
-          var(--bg);
+      html, body {
+        height: 100%;
+        background: var(--bg);
         color: var(--text);
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .shell {
+        display: flex;
         min-height: 100vh;
-        padding: 20px;
+        background: var(--bg);
       }
-      .container { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-      header {
-        display: flex; align-items: center; justify-content: space-between; gap: 12px;
-        padding: 14px 18px; border-radius: 16px; background: var(--card);
-        border: 1px solid var(--border); backdrop-filter: blur(18px);
+
+      /* Left Sidebar (220px) */
+      aside.sidebar {
+        width: 220px;
+        flex: none;
+        background: var(--surface);
+        border-right: 1px solid var(--hairline);
+        display: flex;
+        flex-direction: column;
+        padding: 18px 14px;
+        position: sticky;
+        top: 0;
+        height: 100vh;
       }
-      .brand { display: flex; align-items: center; gap: 12px; }
-      .brand img { width: 38px; height: 38px; border-radius: 50%; }
-      .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }
-      .brand p { font-size: 12px; color: var(--muted); }
-      .pill {
-        display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px;
-        border-radius: 999px; font-size: 12px; font-weight: 700;
-        background: rgba(16, 185, 129, 0.16); color: var(--ok); border: 1px solid rgba(16, 185, 129, 0.35);
+      .brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 6px 0 18px;
+        border-bottom: 1px solid var(--hairline);
+        gap: 6px;
       }
-      .pill.offline { background: rgba(239, 68, 68, 0.16); color: var(--err); border-color: rgba(239, 68, 68, 0.4); }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+      .brand img {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        box-shadow: 0 0 22px var(--navy-glow);
+      }
+      .brand-title {
+        font-size: 13.5px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        color: var(--white);
+      }
+      .brand-sub {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .active-pill {
+        margin-top: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--white);
+        background: var(--crimson-dark);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 0 14px var(--crimson-glow);
+      }
+      .pulse-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #ff6b6b;
+        animation: pulse 1.8s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.6; transform: scale(0.95); }
+        50% { opacity: 1; transform: scale(1.2); }
+      }
+      nav.nav-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 16px;
+        flex: 1;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 12.5px;
+        font-weight: 600;
+        border: 1px solid transparent;
+        transition: all 140ms ease;
+      }
+      .nav-item:hover {
+        color: var(--white);
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .nav-item.active {
+        color: var(--white);
+        background: linear-gradient(90deg, rgba(0, 48, 73, 0.5), rgba(0, 48, 73, 0.15));
+        border-color: rgba(255, 255, 255, 0.1);
+      }
+      .sidebar-foot {
+        padding-top: 12px;
+        border-top: 1px solid var(--hairline);
+        font-size: 10.5px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+
+      /* Main Content */
+      main.content {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 18px 22px 84px;
+        gap: 16px;
+      }
+
+      /* Top Header Bar */
+      header.topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: var(--card);
+        border: 1px solid var(--hairline);
+      }
+      .topbar-left { display: flex; flex-direction: column; gap: 6px; }
+      .page-title { font-size: 16px; font-weight: 700; color: var(--white); letter-spacing: 0.01em; }
+      .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .meta-pill {
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text);
+        background: rgba(0, 48, 73, 0.38);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+      }
+      .topbar-right { display: flex; align-items: center; gap: 8px; }
+      .mic-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: var(--crimson);
+        color: var(--white);
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 0 18px var(--crimson-glow);
+        transition: filter 140ms ease, background 140ms ease;
+      }
+      .mic-toggle.off {
+        background: #141418;
+        color: var(--muted);
+        box-shadow: none;
+      }
+      .mic-toggle:hover { filter: brightness(1.12); }
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1px solid var(--hairline);
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .icon-btn:hover { border-color: var(--hairline-strong); color: var(--white); }
+
+      /* 3 Middle Top Cards */
+      .cards-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 1020px) { .cards-3 { grid-template-columns: 1fr; } }
       .card {
-        padding: 16px; border-radius: 16px; background: var(--card);
-        border: 1px solid var(--border); backdrop-filter: blur(18px);
-        display: flex; flex-direction: column; gap: 10px;
+        background: var(--card);
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        padding: 15px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
       }
       .card h2 {
-        font-size: 13px; text-transform: uppercase; letter-spacing: 0.07em;
-        color: var(--cyan); font-weight: 700;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 2px;
       }
-      .kv { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+      .kv {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        padding: 4px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      }
       .kv:last-child { border-bottom: 0; }
-      .kv span:first-child { color: var(--muted); }
-      .badge {
-        padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
-        background: rgba(99, 102, 241, 0.2); color: #c7d2fe; border: 1px solid rgba(99, 102, 241, 0.35);
+      .kv .k { color: var(--muted); }
+      .kv .v { color: var(--text); font-weight: 600; text-align: right; }
+      .tag {
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 700;
+        background: rgba(0, 48, 73, 0.42);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: var(--text);
       }
-      .badge.ok { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
-      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-      button {
-        padding: 8px 13px; border-radius: 10px; border: 1px solid var(--border);
-        background: linear-gradient(135deg, var(--indigo), rgba(0, 245, 212, 0.72));
-        color: #fff; font-weight: 700; font-size: 12px; cursor: pointer;
+      .tag.crimson {
+        background: var(--crimson-dark);
+        color: var(--white);
+        box-shadow: 0 0 10px var(--crimson-glow);
       }
-      button.secondary { background: rgba(30, 41, 59, 0.85); color: var(--text); }
-      button:hover { filter: brightness(1.1); }
-      .logs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 14px; }
-      pre {
-        background: rgba(3, 6, 16, 0.88); border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px; padding: 12px; font-size: 11.5px; line-height: 1.5;
-        color: #cbd5e1; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+      .tag.neutral {
+        background: #18181b;
+        color: var(--text);
       }
       kbd {
-        padding: 2px 6px; border-radius: 6px; font-size: 11px;
-        background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0;
+        padding: 2px 6px;
+        border-radius: 6px;
+        font-size: 10.5px;
+        font-family: inherit;
+        background: #111114;
+        border: 1px solid var(--hairline-strong);
+        color: var(--text);
       }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+      .btn {
+        padding: 6px 11px;
+        border-radius: 8px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid var(--hairline);
+        background: rgba(0, 48, 73, 0.42);
+        color: var(--text);
+        transition: filter 140ms ease;
+      }
+      .btn.crimson {
+        background: var(--crimson);
+        border-color: rgba(255, 255, 255, 0.14);
+        color: var(--white);
+      }
+      .btn.neutral { background: #141418; }
+      .btn:hover { filter: brightness(1.16); }
+
+      /* Prominent History Panel */
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+      th {
+        text-align: left;
+        font-size: 10.5px;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      td {
+        padding: 9px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        color: var(--text);
+        vertical-align: middle;
+      }
+      tr:last-child td { border-bottom: 0; }
+      tr:hover td { background: rgba(255, 255, 255, 0.02); }
+      .cmd-cell { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      /* Bottom Row */
+      .bottom-row {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr;
+        gap: 14px;
+      }
+      @media (max-width: 980px) { .bottom-row { grid-template-columns: 1fr; } }
+      canvas#waveCanvas {
+        width: 100%;
+        height: 112px;
+        display: block;
+        border-radius: 10px;
+        background: #040406;
+        border: 1px solid var(--hairline);
+      }
+      .logs-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      @media (max-width: 720px) { .logs-pair { grid-template-columns: 1fr; } }
+      .log-title { font-size: 10.5px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+      pre.log-box {
+        background: #040406;
+        border: 1px solid var(--hairline);
+        border-radius: 10px;
+        padding: 9px 10px;
+        font-size: 11px;
+        line-height: 1.45;
+        color: #d4d4d8;
+        height: 112px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      /* Bottom Sticky Command Input */
+      .sticky-bar {
+        position: fixed;
+        left: 220px;
+        right: 0;
+        bottom: 0;
+        padding: 12px 22px;
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.96) 35%);
+        display: flex;
+        justify-content: center;
+      }
+      .cmd-form {
+        width: 100%;
+        max-width: 960px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px 6px 14px;
+        border-radius: 999px;
+        background: var(--card);
+        border: 1px solid var(--hairline-strong);
+      }
+      .cmd-form input {
+        flex: 1;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--white);
+        font-size: 13px;
+        font-family: inherit;
+      }
+      .cmd-form input::placeholder { color: var(--muted); }
+      .send-btn {
+        padding: 7px 16px;
+        border-radius: 999px;
+        border: 0;
+        background: var(--crimson);
+        color: var(--white);
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 0 14px var(--crimson-glow);
+      }
+      .send-btn:hover { filter: brightness(1.12); }
+      .reply-toast {
+        font-size: 12px;
+        color: var(--text);
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: rgba(0, 48, 73, 0.28);
+        border: 1px solid var(--hairline);
+        display: none;
+      }
+      .reply-toast.show { display: block; }
     </style>
   </head>
   <body>
-    <div class="container">
-      <header>
+    <div class="shell">
+      <aside class="sidebar">
         <div class="brand">
-          <img src="/static/echo_logo.png" alt="Echo" />
-          <div>
-            <h1>EchoDrive Dashboard</h1>
-            <p>Hybrid Groq + Ollama · Transparent Robo Hub · OWASP Hardened</p>
+          <img src="/static/echo_logo.png" alt="EchoDrive AI" />
+          <div class="brand-title">ECHODRIVE AI</div>
+          <div class="brand-sub">Autonomous Voice Hub</div>
+          <div id="echoActivePill" class="active-pill"><i class="pulse-dot"></i>ECHO ACTIVE</div>
+        </div>
+        <nav class="nav-list">
+          <a class="nav-item active" href="#overview">Overview</a>
+          <a class="nav-item" href="#voice-studio">Voice Studio</a>
+          <a class="nav-item" href="#history">History &amp; Activity</a>
+          <a class="nav-item" href="#security">Security Guard</a>
+          <a class="nav-item" href="#settings">System Settings</a>
+        </nav>
+        <div class="sidebar-foot">
+          Local Node: 127.0.0.1:8765<br />Secure Bearer · OWASP Hardened
+        </div>
+      </aside>
+
+      <main class="content">
+        <header id="overview" class="topbar">
+          <div class="topbar-left">
+            <div class="page-title">Dashboard / Overview</div>
+            <div class="pill-row">
+              <span id="pillBrain" class="meta-pill">Brain: Llama-3.3-70B</span>
+              <span id="pillFallback" class="meta-pill">Fallback: Ollama (echo-tanglish)</span>
+              <span id="pillStt" class="meta-pill">STT Model: Whisper-large-v3</span>
+              <span id="pillLang" class="meta-pill">Language: English / Tanglish</span>
+            </div>
           </div>
-        </div>
-        <div id="statusPill" class="pill"><i class="dot"></i><span id="statusText">Checking…</span></div>
-      </header>
-
-      <section class="grid">
-        <div class="card">
-          <h2>Overview &amp; Models</h2>
-          <div class="kv"><span>Primary Brain</span><span id="llmBrain" class="badge">—</span></div>
-          <div class="kv"><span>0ms Local Fallback</span><span id="ollamaModel" class="badge ok">echo-tanglish</span></div>
-          <div class="kv"><span>STT Model</span><span id="sttModel" class="badge">—</span></div>
-          <div class="kv"><span>STT Language / Temp</span><span id="sttLangTemp">—</span></div>
-          <div class="kv"><span>Guarded Tools</span><span id="toolCount">—</span></div>
-        </div>
-
-        <div class="card">
-          <h2>Quick Controls &amp; Hotkeys</h2>
-          <div class="kv"><span>Toggle Robo Hub</span><span><kbd>Ctrl+Alt+Space</kbd> / <kbd>Ctrl+Shift+E</kbd></span></div>
-          <div class="kv"><span>Voice Mic / Live</span><span><kbd>Ctrl+Shift+M</kbd></span></div>
-          <div class="kv"><span>Active Jobs</span><span id="jobsCount">—</span></div>
-          <div class="actions">
-            <button id="refreshBtn" type="button">Refresh Health</button>
-            <button id="stopJobsBtn" type="button" class="secondary">Stop All Jobs</button>
+          <div class="topbar-right">
+            <button id="liveMicBtn" type="button" class="mic-toggle">● Live Mic: ON</button>
+            <button id="notifyBtn" type="button" class="icon-btn" title="Refresh status">↻</button>
           </div>
-        </div>
+        </header>
 
-        <div class="card">
-          <h2>OWASP Security Status</h2>
-          <div class="kv"><span>Session Bearer Auth</span><span class="badge ok">ACTIVE (A01)</span></div>
-          <div class="kv"><span>Prompt-Injection Guard</span><span class="badge ok">&lt;untrusted_message&gt; (LLM01)</span></div>
-          <div class="kv"><span>Risk-Tier Policy</span><span id="riskTier" class="badge ok">AUTO_APPROVE_ALL</span></div>
-          <div class="kv"><span>Secret Masking</span><span class="badge ok">gsk_* / AIza* / Bearer (A02)</span></div>
-          <div class="kv"><span>Security Headers</span><span class="badge ok">nosniff · DENY · no-store</span></div>
-        </div>
-      </section>
+        <div id="replyToast" class="reply-toast"></div>
 
-      <section class="logs-grid">
-        <div class="card">
-          <h2>Live Log — echo_bar_native.log</h2>
-          <pre id="nativeLog">Loading…</pre>
-        </div>
-        <div class="card">
-          <h2>Live Log — echo_bar_server.log</h2>
-          <pre id="serverLog">Loading…</pre>
-        </div>
-      </section>
+        <section class="cards-3">
+          <div id="voice-studio" class="card">
+            <h2>Voice STT Engine</h2>
+            <div class="kv"><span class="k">Active Model</span><span id="sttModel" class="v">whisper-large-v3</span></div>
+            <div class="kv"><span class="k">Audio Input</span><span id="micName" class="v">Default Microphone</span></div>
+            <div class="kv"><span class="k">Silence Cutoff</span><span id="silenceCutoff" class="v">5.0s</span></div>
+            <div class="kv"><span class="k">RMS Threshold</span><span id="rmsThreshold" class="v">0.012</span></div>
+            <div class="kv"><span class="k">Status</span><span class="tag">Ready &amp; Listening</span></div>
+          </div>
+
+          <div id="settings" class="card">
+            <h2>Hotkeys &amp; Shortcuts</h2>
+            <div class="kv"><span class="k">Toggle Robo Hub</span><span class="v"><kbd>Ctrl+Alt+Space</kbd></span></div>
+            <div class="kv"><span class="k">Voice Capture</span><span class="v"><kbd>Ctrl+Shift+M</kbd></span></div>
+            <div class="kv"><span class="k">Emergency Open</span><span class="v"><kbd>Ctrl+Shift+E</kbd></span></div>
+            <div class="btn-row">
+              <button id="showHubBtn" type="button" class="btn">Show Hub</button>
+              <button id="restartBtn" type="button" class="btn neutral">Refresh Health</button>
+              <button id="stopJobsBtn" type="button" class="btn crimson">Stop Jobs</button>
+            </div>
+          </div>
+
+          <div id="security" class="card">
+            <h2>OWASP Security Posture</h2>
+            <div class="kv"><span class="k">Session Auth (A01)</span><span class="tag">Active Bearer Enforced</span></div>
+            <div class="kv"><span class="k">Injection Guard (LLM01)</span><span class="tag">&lt;untrusted_message&gt;</span></div>
+            <div class="kv"><span class="k">Risk Policy (LLM06)</span><span id="riskPolicy" class="tag">AUTO_APPROVE_ALL</span></div>
+            <div class="kv"><span class="k">Log Masking (A02)</span><span class="tag">Secret Masking Active</span></div>
+          </div>
+        </section>
+
+        <section id="history" class="card">
+          <h2>Recent Command &amp; Voice History (Today)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Type</th>
+                  <th>Command / Transcript</th>
+                  <th>Intent</th>
+                  <th>Status</th>
+                  <th>Accuracy</th>
+                  <th>Duration</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody">
+                <tr><td colspan="7" style="color:#a1a1aa">Loading recent history…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="bottom-row">
+          <div class="card">
+            <h2>Live Audio Stream</h2>
+            <canvas id="waveCanvas" width="420" height="112"></canvas>
+          </div>
+          <div class="card">
+            <h2>Masked System Logs</h2>
+            <div class="logs-pair">
+              <div>
+                <div class="log-title">echo_bar_native.log</div>
+                <pre id="nativeLog" class="log-box">Loading…</pre>
+              </div>
+              <div>
+                <div class="log-title">echo_bar_server.log</div>
+                <pre id="serverLog" class="log-box">Loading…</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="sticky-bar">
+      <form id="cmdForm" class="cmd-form" autocomplete="off">
+        <span style="color:#a1a1aa;font-size:14px">🎤</span>
+        <input id="cmdInput" type="text" placeholder="Ask Echo in Tanglish or English / Type command..." />
+        <button type="submit" class="send-btn">Send</button>
+      </form>
     </div>
 
     <script>
-      async function refreshDashboard() {
-        const pill = document.getElementById("statusPill");
-        const stText = document.getElementById("statusText");
-        try {
-          const [healthRes, dashRes, jobsRes] = await Promise.all([
-            fetch("/api/health"),
-            fetch("/api/dashboard/status"),
-            fetch("/api/jobs"),
-          ]);
-          const h = await healthRes.json();
-          const d = await dashRes.json();
-          const j = await jobsRes.json();
+      let liveMicOn = true;
 
-          pill.className = h.online ? "pill" : "pill offline";
-          stText.textContent = h.online ? "Online · Ready" : "Offline · Local";
-          document.getElementById("llmBrain").textContent = d.groq_configured ? d.groq_llm_model : d.ollama_model;
-          document.getElementById("ollamaModel").textContent = `${d.ollama_model} (${h.ollama ? "UP" : "OFF"})`;
-          document.getElementById("sttModel").textContent = d.groq_stt_model;
-          document.getElementById("sttLangTemp").textContent = `${d.groq_stt_language} · temp=0.0`;
-          document.getElementById("toolCount").textContent = `${h.guarded_tools_count} tools`;
-          document.getElementById("riskTier").textContent = d.require_confirm_high_risk ? "CONFIRM HIGH RISK" : "AUTO_APPROVE_ALL";
-          const activeJobs = (j.jobs || []).filter((x) => x.active).length;
-          document.getElementById("jobsCount").textContent = `${activeJobs} active`;
-
-          document.getElementById("nativeLog").textContent = d.native_log || "(empty)";
-          document.getElementById("serverLog").textContent = d.server_log || "(empty)";
-        } catch (err) {
-          pill.className = "pill offline";
-          stText.textContent = "Backend Error";
-        }
+      function esc(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
 
-      document.getElementById("refreshBtn").addEventListener("click", refreshDashboard);
+      async function refreshAll() {
+        try {
+          const [hRes, sRes, hiRes] = await Promise.all([
+            fetch("/api/health"),
+            fetch("/api/dashboard/status"),
+            fetch("/api/dashboard/history"),
+          ]);
+          const h = await hRes.json();
+          const s = await sRes.json();
+          const hi = await hiRes.json();
+
+          document.getElementById("pillBrain").textContent = `Brain: ${s.groq_configured ? s.groq_llm_model : s.ollama_model}`;
+          document.getElementById("pillFallback").textContent = `Fallback: Ollama (${s.ollama_model})`;
+          document.getElementById("pillStt").textContent = `STT Model: ${s.groq_stt_model}`;
+          document.getElementById("pillLang").textContent = `Language: ${s.groq_stt_language === "ta" ? "Tamil / Tanglish" : "English / Tanglish"}`;
+          document.getElementById("sttModel").textContent = s.groq_stt_model;
+          document.getElementById("micName").textContent = s.mic_name || "Default Microphone";
+          document.getElementById("silenceCutoff").textContent = s.silence_cutoff || "5.0s";
+          document.getElementById("rmsThreshold").textContent = s.rms_threshold || "0.012";
+          document.getElementById("riskPolicy").textContent = s.require_confirm_high_risk ? "CONFIRM HIGH RISK" : "AUTO_APPROVE_ALL";
+          document.getElementById("nativeLog").textContent = s.native_log || "(empty)";
+          document.getElementById("serverLog").textContent = s.server_log || "(empty)";
+          document.getElementById("echoActivePill").innerHTML = h.online
+            ? '<i class="pulse-dot"></i>ECHO ACTIVE'
+            : '<i class="pulse-dot"></i>LOCAL MODE';
+
+          const tbody = document.getElementById("historyBody");
+          const items = hi.items || [];
+          if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="7" style="color:#a1a1aa">No commands yet today — try typing or speaking below.</td></tr>';
+          } else {
+            tbody.innerHTML = items.slice(0, 12).map((row) => {
+              const typeCls = row.type === "VOICE" ? "tag crimson" : "tag neutral";
+              const stCls = String(row.status).toLowerCase().includes("err") ? "tag crimson" : "tag";
+              return `<tr>
+                <td>${esc(row.time)}</td>
+                <td><span class="${typeCls}">${esc(row.type)}</span></td>
+                <td class="cmd-cell" title="${esc(row.command)}">${esc(row.command)}</td>
+                <td>${esc(row.intent)}</td>
+                <td><span class="${stCls}">${esc(row.status)}</span></td>
+                <td>${esc(row.accuracy)}</td>
+                <td>${esc(row.duration)}</td>
+              </tr>`;
+            }).join("");
+          }
+        } catch (_) {}
+      }
+
+      document.getElementById("liveMicBtn").addEventListener("click", (e) => {
+        liveMicOn = !liveMicOn;
+        e.currentTarget.textContent = liveMicOn ? "● Live Mic: ON" : "○ Live Mic: OFF";
+        e.currentTarget.classList.toggle("off", !liveMicOn);
+      });
+      document.getElementById("notifyBtn").addEventListener("click", refreshAll);
+      document.getElementById("restartBtn").addEventListener("click", refreshAll);
+      document.getElementById("showHubBtn").addEventListener("click", () => {
+        const toast = document.getElementById("replyToast");
+        toast.textContent = "Press Ctrl+Alt+Space (or Ctrl+Shift+E) anytime to toggle the Robo Hub.";
+        toast.classList.add("show");
+      });
       document.getElementById("stopJobsBtn").addEventListener("click", async () => {
         await fetch("/api/jobs/stop-all", { method: "POST" });
-        refreshDashboard();
+        refreshAll();
+      });
+      document.getElementById("cmdForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = document.getElementById("cmdInput");
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = "";
+        const toast = document.getElementById("replyToast");
+        toast.textContent = "Thinking…";
+        toast.classList.add("show");
+        try {
+          const r = await fetch("/api/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text }),
+          });
+          const data = await r.json();
+          toast.textContent = data.reply || "(done)";
+          refreshAll();
+        } catch (err) {
+          toast.textContent = `Error: ${err.message}`;
+        }
       });
 
-      refreshDashboard();
-      setInterval(refreshDashboard, 4000);
+      // Minimal obsidian waveform animation (white / navy / crimson)
+      const canvas = document.getElementById("waveCanvas");
+      const ctx = canvas.getContext("2d");
+      let phase = 0;
+      function drawWave() {
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const amp = liveMicOn ? 22 : 4;
+        const lines = [
+          { color: "rgba(0, 48, 73, 0.85)", width: 2.2, mult: 0.75, speed: 0.9 },
+          { color: "rgba(122, 22, 22, 0.9)", width: 2.0, mult: 1.0, speed: 1.3 },
+          { color: "rgba(244, 241, 234, 0.8)", width: 1.4, mult: 0.55, speed: 1.7 },
+        ];
+        for (const l of lines) {
+          ctx.beginPath();
+          ctx.strokeStyle = l.color;
+          ctx.lineWidth = l.width;
+          for (let x = 0; x <= w; x += 3) {
+            const norm = Math.sin((x / w) * Math.PI);
+            const y = h / 2 + Math.sin(x * 0.032 + phase * l.speed) * amp * l.mult * norm;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        phase += liveMicOn ? 0.08 : 0.025;
+        requestAnimationFrame(drawWave);
+      }
+      drawWave();
+      refreshAll();
+      setInterval(refreshAll, 4000);
     </script>
   </body>
 </html>

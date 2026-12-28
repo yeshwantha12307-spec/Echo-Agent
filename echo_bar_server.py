@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import secrets
+import time
 from typing import Any, Literal
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -113,7 +115,7 @@ async def _security_and_no_cache_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    if path == "/" or path.startswith("/ui/"):
+    if path in ("/", "/dashboard") or path.startswith("/ui/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
@@ -502,6 +504,66 @@ def serve_dashboard() -> FileResponse:
     return FileResponse(str(dash_path))
 
 
+_dashboard_history: list[dict[str, Any]] = []
+
+
+def _record_dashboard_history(
+    kind: str,
+    command: str,
+    intent: str,
+    status: str,
+    accuracy: str = "—",
+    duration_ms: int = 0,
+) -> None:
+    _dashboard_history.append(
+        {
+            "time": time.strftime("%H:%M:%S"),
+            "type": kind.upper(),
+            "command": mask_secrets(command)[:160],
+            "intent": intent or "chat",
+            "status": status or "ok",
+            "accuracy": accuracy,
+            "duration": f"{duration_ms}ms" if duration_ms > 0 else "—",
+        }
+    )
+    if len(_dashboard_history) > 50:
+        del _dashboard_history[:-50]
+
+
+def _seed_history_from_log(log_path: Path) -> None:
+    if _dashboard_history or not log_path.exists():
+        return
+    pat = re.compile(r"\[(\d{4}-\d{2}-\d{2} (\d{2}:\d{2}:\d{2}))\].*Groq HTTP 200.*text=(.+)$")
+    try:
+        for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]:
+            m = pat.search(line)
+            if m:
+                txt = m.group(3).strip().strip("'\"")
+                _dashboard_history.append(
+                    {
+                        "time": m.group(2),
+                        "type": "VOICE",
+                        "command": mask_secrets(txt)[:160],
+                        "intent": "stt_transcript",
+                        "status": "verified",
+                        "accuracy": "STT",
+                        "duration": "—",
+                    }
+                )
+    except Exception:
+        pass
+
+
+def _default_mic_name() -> str:
+    try:
+        import sounddevice as sd
+
+        d = sd.query_devices(sd.default.device[0])
+        return str(d.get("name") or "Default Microphone")
+    except Exception:
+        return "Default Microphone"
+
+
 @app.get("/api/dashboard/status")
 def api_dashboard_status() -> dict:
     logs_dir = BASE_DIR / "logs"
@@ -514,9 +576,18 @@ def api_dashboard_status() -> dict:
         "ollama_model": OLLAMA_MODEL,
         "auto_approve_all": bool(echo_guard.AUTO_APPROVE_ALL),
         "require_confirm_high_risk": bool(echo_guard.REQUIRE_CONFIRM_HIGH_RISK),
+        "mic_name": _default_mic_name(),
+        "silence_cutoff": "5.0s",
+        "rms_threshold": "0.012",
         "native_log": _tail_masked_log(logs_dir / "echo_bar_native.log"),
         "server_log": _tail_masked_log(logs_dir / "echo_bar_server.log"),
     }
+
+
+@app.get("/api/dashboard/history")
+def api_dashboard_history() -> dict:
+    _seed_history_from_log(BASE_DIR / "logs" / "echo_bar_server.log")
+    return {"status": "ok", "items": list(reversed(_dashboard_history))}
 
 
 @app.get("/api/health")
@@ -538,6 +609,7 @@ def api_health() -> dict:
 
 @app.post("/api/query")
 def api_query(req: QueryRequest) -> dict:
+    t0 = time.monotonic()
     user_text = req.text.strip()
     if not user_text:
         raise HTTPException(status_code=400, detail="Empty query.")
@@ -547,6 +619,7 @@ def api_query(req: QueryRequest) -> dict:
     if pending_res is not None:
         reply, tool, label, status = pending_res
         echo_main._append_history_turn(user_text, reply)
+        _record_dashboard_history("TEXT", user_text, tool or "confirm", status or "verified", "—", int((time.monotonic() - t0) * 1000))
         return {
             "status": status or "verified",
             "reply": reply,
@@ -560,12 +633,14 @@ def api_query(req: QueryRequest) -> dict:
     wf_res = _maybe_run_workflow_intent(user_text)
     if wf_res is not None:
         echo_main._append_history_turn(user_text, wf_res["reply"])
+        _record_dashboard_history("TEXT", user_text, wf_res.get("tool") or "workflow", wf_res.get("status") or "verified", "100%", int((time.monotonic() - t0) * 1000))
         return wf_res
 
     # 3. Dispatch through unified main.py pipeline (HybridRouter + _GUARDED_TOOLS)
     try:
         reply, tool, label, status = echo_main._run_echo_agent(user_text)
     except Exception as exc:
+        _record_dashboard_history("TEXT", user_text, "error", "error", "—", int((time.monotonic() - t0) * 1000))
         return {
             "status": "error",
             "reply": f"Aiyo machi, error vandhuduchu: {exc}",
@@ -576,6 +651,7 @@ def api_query(req: QueryRequest) -> dict:
         }
 
     needs_conf, pending_prompt = _get_pending_prompt()
+    _record_dashboard_history("TEXT", user_text, tool or label or "chat", status or "verified", "—", int((time.monotonic() - t0) * 1000))
     return {
         "status": status or ("partial" if needs_conf else "verified"),
         "reply": reply,
