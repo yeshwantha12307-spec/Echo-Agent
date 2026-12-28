@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Echo" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/png" href="/static/echo_logo.png" />
+  <title>Echo — EchoDriver</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-elev: #161f33;
+      --border: rgba(255, 255, 255, 0.06);
+      --border-strong: rgba(255, 255, 255, 0.12);
+      --indigo: #6366f1;
+      --cyan: #06b6d4;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --orb-level: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      height: 100dvh;
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      background:
+        radial-gradient(circle at 50% -18%, rgba(99, 102, 241, 0.14) 0%, transparent 46%),
+        radial-gradient(circle at 90% 100%, rgba(6, 182, 212, 0.09) 0%, transparent 42%),
+        var(--bg);
+    }
+
+    /* Slim Top Bar */
+    .topbar {
+      flex: 0 0 auto;
+      height: 56px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(17, 24, 39, 0.88);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      z-index: 10;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-size: 1.1rem;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--cyan);
+      background: rgba(6, 182, 212, 0.08);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      object-fit: contain;
+      flex-shrink: 0;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .brand-text {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+      flex-shrink: 0;
+    }
+
+    .conn-dot.online {
+      background: var(--emerald);
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .live-toggle {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-elev);
+      color: var(--text);
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .live-toggle.active {
+      background: var(--emerald);
+      border-color: #6ee7b7;
+      color: #052e16;
+    }
+
+    /* Full-Height Chat Thread */
+    .chat {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
+    }
+
+    .msg-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 88%;
+      animation: fadeUp 0.18s ease;
+    }
+
+    .msg-group.user { align-self: flex-end; align-items: flex-end; }
+    .msg-group.echo { align-self: flex-start; align-items: flex-start; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .action-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .action-badge.partial {
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+
+    .action-badge.failed {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.42);
+    }
+
+    .msg {
+      padding: 10px 13px;
+      border-radius: 16px;
+      font-size: 0.91rem;
+      line-height: 1.46;
+      word-wrap: break-word;
+    }
+
+    .msg-group.user .msg {
+      background: linear-gradient(135deg, var(--indigo), #4f46e5);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg-group.echo .msg {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.67rem;
+      color: rgba(226, 232, 240, 0.56);
+      margin-bottom: 3px;
+    }
+
+    .replay-btn {
+      background: transparent;
+      border: 1px solid var(--border-strong);
+      color: var(--cyan);
+      border-radius: 999px;
+      padding: 1px 8px;
+      font-size: 0.66rem;
+      cursor: pointer;
+    }
+
+    /* Live Waveform Sheet (only visible while listening / thinking / speaking) */
+    .voice-sheet {
+      display: none;
+      flex: 0 0 auto;
+      margin: 0 12px 6px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .voice-sheet.open {
+      display: flex;
+    }
+
+    .voice-status-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .orb-mini {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--cyan), var(--indigo));
+      transform: scale(calc(1 + var(--orb-level) * 0.45));
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.65);
+      flex-shrink: 0;
+    }
+
+    .voice-status-text {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .waveform {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .wave-bar {
+      width: 3px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--cyan);
+      transition: height 0.08s ease;
+    }
+
+    .waveform.listening .wave-bar { background: var(--red); }
+    .waveform.thinking .wave-bar { background: var(--amber); animation: thinkPulse 0.85s infinite ease-in-out; }
+    .waveform.speaking .wave-bar { background: var(--emerald); animation: speakPulse 0.6s infinite ease-in-out; }
+    .waveform .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+    .waveform .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+    .waveform .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+    .waveform .wave-bar:nth-child(5) { animation-delay: 0.15s; }
+
+    @keyframes thinkPulse { 0%,100% { height: 5px; } 50% { height: 12px; } }
+    @keyframes speakPulse { 0%,100% { height: 6px; } 50% { height: 18px; } }
+
+    .stop-btn {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.15);
+      color: #fecaca;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Quick Chips — single scrollable row directly above composer */
+    .chips-row {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 12px 6px;
+      scrollbar-width: none;
+    }
+
+    .chips-row::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex: 0 0 auto;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .chip:hover {
+      color: var(--text);
+      border-color: var(--indigo);
+    }
+
+    /* Sticky Flex Bottom Composer — ZERO overlapping elements */
+    .composer {
+      flex: 0 0 auto;
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(17, 24, 39, 0.94);
+      border-top: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+
+    .mic-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(6, 182, 212, 0.55);
+      background: linear-gradient(145deg, var(--indigo), var(--cyan));
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      pointer-events: auto;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+
+    .mic-btn > *,
+    .mic-btn svg,
+    .mic-btn img {
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .mic-btn:active { transform: scale(0.93); }
+
+    .mic-btn.listening {
+      background: linear-gradient(145deg, #ef4444, #dc2626);
+      border-color: #fca5a5;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.6);
+    }
+
+    .composer-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 22px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.91rem;
+      outline: none;
+    }
+
+    .composer-input:focus {
+      border-color: var(--indigo);
+    }
+
+    .send-btn {
+      height: 44px;
+      padding: 0 16px;
+      border-radius: 22px;
+      border: none;
+      background: linear-gradient(135deg, var(--indigo), var(--cyan));
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Slide-out Side Navigation Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(4px);
+      display: none;
+      z-index: 40;
+    }
+
+    .drawer-backdrop.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 292px;
+      max-width: 84vw;
+      background: var(--surface);
+      border-right: 1px solid var(--border-strong);
+      transform: translateX(-102%);
+      transition: transform 0.22s ease;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .drawer-brand img {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+
+    .new-chat-btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      background: rgba(99, 102, 241, 0.16);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.86rem;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .drawer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .drawer-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-card {
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    .switch-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-elev);
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .switch-btn.on {
+      background: var(--emerald);
+      border-color: #6ee7b7;
+      color: #052e16;
+    }
+
+    .list-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(9, 13, 22, 0.65);
+      border: 1px solid transparent;
+      font-size: 0.8rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .list-item:hover, .list-item.active {
+      border-color: rgba(99, 102, 241, 0.45);
+      background: rgba(99, 102, 241, 0.12);
+    }
+
+    .list-item-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .del-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.82rem;
+      padding: 0 3px;
+    }
+
+    .del-btn:hover { color: var(--red); }
+
+    .drawer-footer {
+      margin-top: auto;
+      display: flex;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .footer-btn {
+      flex: 1;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .footer-btn:hover { color: var(--text); border-color: var(--cyan); }
+
+    /* PIN Modal */
+    .pin-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.94);
+      backdrop-filter: blur(14px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .pin-overlay.open { display: flex; }
+
+    .pin-card {
+      width: 100%;
+      max-width: 330px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      text-align: center;
+    }
+
+    .pin-card input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1.05rem;
+      text-align: center;
+      letter-spacing: 0.25em;
+      outline: none;
+    }
+
+    .pin-card button {
+      padding: 12px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, var(--indigo), var(--cyan));
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pin-error { color: #fca5a5; font-size: 0.78rem; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Slim Top Bar -->
+    <header class="topbar">
+      <div class="top-left">
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="Open menu">☰</button>
+        <div class="brand">
+          <img src="/static/echo_logo.png" alt="EchoDriver logo" />
+          <div class="brand-text">
+            <span>ECHO</span>
+            <span id="connDot" class="conn-dot" title="Server status"></span>
+          </div>
+        </div>
+      </div>
+      <div class="top-right">
+        <button id="liveBtn" class="live-toggle" type="button">⚡ Live</button>
+      </div>
+    </header>
+
+    <!-- Main Full-Height Scrollable Chat Thread -->
+    <main id="chat" class="chat"></main>
+
+    <!-- Active Voice Waveform Sheet -->
+    <div id="voiceSheet" class="voice-sheet">
+      <div class="voice-status-wrap">
+        <div class="orb-mini"></div>
+        <span id="voiceStatusText" class="voice-status-text">Listening...</span>
+      </div>
+      <div id="waveform" class="waveform" aria-hidden="true">
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+      </div>
+      <button id="stopVoiceBtn" class="stop-btn" type="button">Stop</button>
+    </div>
+
+    <!-- Single-Row Quick Command Chips -->
+    <div class="chips-row" aria-label="Quick commands">
+      <button class="chip" type="button" data-cmd="machi wifi settings open pannu da">Wi-Fi</button>
+      <button class="chip" type="button" data-cmd="laptop-la calculator open pannu fast-a">Calculator</button>
+      <button class="chip" type="button" data-cmd="sound settings open pannu volume check pannanum">Sound</button>
+      <button class="chip" type="button" data-cmd="battery saver settings open panni kaattu da">Battery</button>
+      <button class="chip" type="button" data-cmd="display brightness settings open pannu">Display</button>
+      <button class="chip" type="button" data-cmd="camera app open pannu machi">Camera</button>
+      <button class="chip" type="button" data-cmd="gmail open pannu machi">Gmail</button>
+      <button class="chip" type="button" data-cmd="ippo enna windows open-a irukku nu sollu">Windows</button>
+    </div>
+
+    <!-- Sticky Flex Bottom Composer (No Overlap) -->
+    <footer class="composer">
+      <button id="micBtn" class="mic-btn" type="button" aria-label="Tap to talk to Echo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor" stroke="none"></rect>
+          <path d="M5 10a7 7 0 0 0 14 0"></path>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+        </svg>
+      </button>
+      <input id="textInput" class="composer-input" type="text" placeholder="Message Echo in Tanglish..." autocomplete="off" />
+      <button id="sendBtn" class="send-btn" type="button">Send</button>
+    </footer>
+  </div>
+
+  <!-- Slide-out Navigation Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="drawer" class="drawer" aria-label="Echo navigation">
+    <div class="drawer-header">
+      <div class="drawer-brand">
+        <img src="/static/echo_logo.png" alt="Echo" />
+        <span>EchoDriver</span>
+      </div>
+      <button id="closeDrawerBtn" class="icon-btn" type="button" aria-label="Close menu">✕</button>
+    </div>
+
+    <button id="newChatBtn" class="new-chat-btn" type="button">+ New Chat</button>
+
+    <div class="drawer-section">
+      <div class="drawer-label"><span>Chat History</span><span id="sessionsCount"></span></div>
+      <div id="sessionsList"></div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label"><span>WhatsApp Auto-Reply</span></div>
+      <div class="drawer-card">
+        <div class="toggle-row">
+          <span id="waStatusText">Monitor: OFF</span>
+          <button id="waToggleBtn" class="switch-btn" type="button">OFF</button>
+        </div>
+        <div id="waMetaText" style="font-size:0.71rem;color:var(--muted);">Strict contact-header isolation active.</div>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">
+        <span>Open Windows</span>
+        <button id="refreshWinBtn" class="del-btn" type="button" title="Refresh">↻</button>
+      </div>
+      <div id="windowsList" class="drawer-card"></div>
+    </div>
+
+    <div class="drawer-footer">
+      <button id="resetBtn" class="footer-btn" type="button">↺ Reset</button>
+      <button id="lockBtn" class="footer-btn" type="button">🔒 PIN</button>
+    </div>
+  </aside>
+
+  <!-- PIN Unlock Overlay -->
+  <div id="pinOverlay" class="pin-overlay" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+    <div class="pin-card">
+      <h2 id="pinTitle">🔒 Unlock Echo</h2>
+      <p>Enter your <code>ECHO_PIN</code> to access EchoDriver.</p>
+      <input id="pinInput" type="password" inputmode="text" placeholder="••••" autocomplete="off" />
+      <div id="pinError" class="pin-error"></div>
+      <button id="pinSaveBtn" type="button">Unlock</button>
+    </div>
+  </div>
+
+  <audio id="replyAudio" playsinline></audio>
+
+  <script>
+    const PIN_KEY = "echo_pin";
+    const SESSION_KEY = "echo_session_id";
+    const VAD_SPEECH_THRESHOLD = 0.085;
+    const VAD_SILENCE_MS = 1200;
+
+    const menuBtn = document.getElementById("menuBtn");
+    const closeDrawerBtn = document.getElementById("closeDrawerBtn");
+    const drawer = document.getElementById("drawer");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+    const connDot = document.getElementById("connDot");
+    const liveBtn = document.getElementById("liveBtn");
+    const chat = document.getElementById("chat");
+    const voiceSheet = document.getElementById("voiceSheet");
+    const voiceStatusText = document.getElementById("voiceStatusText");
+    const waveform = document.getElementById("waveform");
+    const waveBars = Array.from(waveform.querySelectorAll(".wave-bar"));
+    const stopVoiceBtn = document.getElementById("stopVoiceBtn");
+    const micBtn = document.getElementById("micBtn");
+    const textInput = document.getElementById("textInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const newChatBtn = document.getElementById("newChatBtn");
+    const sessionsList = document.getElementById("sessionsList");
+    const sessionsCount = document.getElementById("sessionsCount");
+    const waToggleBtn = document.getElementById("waToggleBtn");
+    const waStatusText = document.getElementById("waStatusText");
+    const waMetaText = document.getElementById("waMetaText");
+    const windowsList = document.getElementById("windowsList");
+    const refreshWinBtn = document.getElementById("refreshWinBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const lockBtn = document.getElementById("lockBtn");
+    const pinOverlay = document.getElementById("pinOverlay");
+    const pinInput = document.getElementById("pinInput");
+    const pinError = document.getElementById("pinError");
+    const pinSaveBtn = document.getElementById("pinSaveBtn");
+    const replyAudio = document.getElementById("replyAudio");
+
+    let currentSessionId = localStorage.getItem(SESSION_KEY) || "";
+    let pinRequired = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
+    let isBusy = false;
+    let currentStream = null;
+    let liveMode = false;
+    let speechDetected = false;
+    let lastSpeechAt = 0;
+    let waEnabled = false;
+
+    let audioCtx = null;
+    let analyser = null;
+    let analyserData = null;
+    let rafId = null;
+
+    function getPin() { return localStorage.getItem(PIN_KEY) || ""; }
+    function authHeaders(extra = {}) {
+      const p = getPin();
+      return p ? { ...extra, "X-Echo-Pin": p } : { ...extra };
+    }
+
+    function openPinModal(msg = "") {
+      pinError.textContent = msg;
+      pinInput.value = "";
+      pinOverlay.classList.add("open");
+      setTimeout(() => pinInput.focus(), 60);
+    }
+
+    function closePinModal() {
+      pinError.textContent = "";
+      pinOverlay.classList.remove("open");
+    }
+
+    pinSaveBtn.addEventListener("click", () => {
+      const v = pinInput.value.trim();
+      if (pinRequired && !v) { pinError.textContent = "Enter your PIN."; return; }
+      if (v) localStorage.setItem(PIN_KEY, v);
+      else localStorage.removeItem(PIN_KEY);
+      closePinModal();
+      bootstrapApp();
+    });
+
+    pinInput.addEventListener("keydown", (e) => { if (e.key === "Enter") pinSaveBtn.click(); });
+    lockBtn.addEventListener("click", () => {
+      localStorage.removeItem(PIN_KEY);
+      closeDrawer();
+      openPinModal("PIN cleared — enter PIN.");
+    });
+
+    function openDrawer() {
+      drawer.classList.add("open");
+      drawerBackdrop.classList.add("open");
+      loadSessions();
+      loadWaStatus();
+      loadOpenWindows();
+    }
+
+    function closeDrawer() {
+      drawer.classList.remove("open");
+      drawerBackdrop.classList.remove("open");
+    }
+
+    menuBtn.addEventListener("click", openDrawer);
+    closeDrawerBtn.addEventListener("click", closeDrawer);
+    drawerBackdrop.addEventListener("click", closeDrawer);
+
+    function setVoiceState(active, label = "", mode = "") {
+      voiceSheet.classList.toggle("open", active);
+      voiceStatusText.textContent = label || "Ready";
+      waveform.className = "waveform" + (mode ? ` ${mode}` : "");
+      micBtn.classList.toggle("listening", mode === "listening");
+    }
+
+    function stopAnalyser() {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      document.documentElement.style.setProperty("--orb-level", "0");
+      waveBars.forEach((b) => { b.style.height = ""; });
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null; analyser = null; analyserData = null;
+      }
+    }
+
+    function startAnalyser(stream) {
+      stopAnalyser();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        audioCtx = new AC();
+        const src = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        analyserData = new Uint8Array(analyser.frequencyBinCount);
+        src.connect(analyser);
+
+        const tick = () => {
+          if (!analyser || !isRecording) return;
+          analyser.getByteFrequencyData(analyserData);
+          let sum = 0;
+          for (let i = 0; i < analyserData.length; i++) sum += analyserData[i];
+          const level = Math.min(1, (sum / analyserData.length / 255) * 2.5);
+          document.documentElement.style.setProperty("--orb-level", level.toFixed(3));
+          waveBars.forEach((b, i) => {
+            const val = analyserData[Math.min(analyserData.length - 1, i * 3 + 1)] || 0;
+            b.style.height = `${Math.max(5, Math.min(18, Math.round(5 + (val / 255) * 18)))}px`;
+          });
+          if (liveMode) {
+            const now = Date.now();
+            if (level >= VAD_SPEECH_THRESHOLD) { speechDetected = true; lastSpeechAt = now; }
+            else if (speechDetected && now - lastSpeechAt >= VAD_SILENCE_MS) {
+              speechDetected = false;
+              stopRecording();
+              return;
+            }
+          }
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      } catch (_) {}
+    }
+
+    function clearChatDom() {
+      chat.innerHTML = "";
+    }
+
+    function appendMessage(role, text, opts = {}) {
+      const { audioUrl = null, action = null, toolUsed = null, actionStatus = null } = opts;
+      const group = document.createElement("div");
+      group.className = `msg-group ${role === "user" ? "user" : "echo"}`;
+
+      if (role !== "user" && (action || toolUsed)) {
+        const badge = document.createElement("div");
+        const st = (actionStatus || "verified").toLowerCase();
+        const icon = st === "failed" ? "✕" : st === "partial" ? "⚠" : "✓";
+        badge.className = "action-badge" + (st === "failed" ? " failed" : st === "partial" ? " partial" : "");
+        badge.textContent = `${icon} ${action || toolUsed}`;
+        if (toolUsed) badge.title = toolUsed;
+        group.appendChild(badge);
+      }
+
+      const bubble = document.createElement("div");
+      bubble.className = "msg";
+
+      const meta = document.createElement("div");
+      meta.className = "msg-meta";
+      const label = document.createElement("span");
+      label.textContent = role === "user" ? "You" : "Echo";
+      meta.appendChild(label);
+
+      if (role !== "user" && audioUrl) {
+        const replay = document.createElement("button");
+        replay.className = "replay-btn";
+        replay.type = "button";
+        replay.textContent = "🔊 Replay";
+        replay.addEventListener("click", () => playAudioUrl(audioUrl));
+        meta.appendChild(replay);
+      }
+
+      const body = document.createElement("div");
+      body.textContent = text;
+      bubble.appendChild(meta);
+      bubble.appendChild(body);
+      group.appendChild(bubble);
+      chat.appendChild(group);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function showWelcomeIfEmpty() {
+      if (chat.children.length === 0) {
+        appendMessage("echo", "Vanakkam mapla! Tap the mic, switch on Live mode, or tap a quick chip below.");
+      }
+    }
+
+    async function playAudioUrl(url) {
+      try {
+        replyAudio.src = url;
+        setVoiceState(true, "Speaking...", "speaking");
+        await replyAudio.play();
+      } catch (_) {
+        setVoiceState(false);
+      }
+    }
+
+    replyAudio.addEventListener("ended", () => {
+      isBusy = false;
+      if (liveMode) {
+        setVoiceState(true, "Listening...", "listening");
+        setTimeout(() => { if (liveMode && !isRecording && !isBusy) startRecording(); }, 300);
+      } else {
+        setVoiceState(false);
+      }
+    });
+
+    function b64ToUrl(b64, mime = "audio/mpeg") {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: mime }));
+    }
+
+    function pickMime() {
+      return ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+        .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+    }
+
+    async function uploadVoice(blob, mime) {
+      isBusy = true;
+      setVoiceState(true, "Thinking...", "thinking");
+      const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+      const fd = new FormData();
+      fd.append("audio", blob, `cmd.${ext}`);
+      if (currentSessionId) fd.append("session_id", currentSessionId);
+
+      try {
+        const res = await fetch("/voice-ask", { method: "POST", headers: authHeaders(), body: fd });
+        const data = await res.json();
+        if (res.status === 401) { localStorage.removeItem(PIN_KEY); openPinModal(data.detail); return; }
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        if (data.session_id) { currentSessionId = data.session_id; localStorage.setItem(SESSION_KEY, currentSessionId); }
+        appendMessage("user", data.transcript || "(voice)");
+        const audioUrl = data.audio_base64 ? b64ToUrl(data.audio_base64, data.audio_mime || "audio/mpeg") : null;
+        appendMessage("echo", data.reply, {
+          audioUrl,
+          action: data.action,
+          toolUsed: data.tool_used,
+          actionStatus: data.action_status,
+        });
+        if (audioUrl) await playAudioUrl(audioUrl);
+        else { isBusy = false; if (liveMode) startRecording(); else setVoiceState(false); }
+      } catch (err) {
+        isBusy = false;
+        setVoiceState(false);
+        appendMessage("echo", `Error: ${err.message}`, { action: "Failed", actionStatus: "failed" });
+      }
+    }
+
+    async function startRecording() {
+      if (isRecording) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        appendMessage("echo", "Mic requires HTTPS or localhost. Use text input or Cloudflare Tunnel.", { actionStatus: "failed" });
+        disableLive();
+        return;
+      }
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = pickMime();
+        mediaRecorder = mime ? new MediaRecorder(currentStream, { mimeType: mime }) : new MediaRecorder(currentStream);
+        audioChunks = [];
+        speechDetected = false;
+        lastSpeechAt = Date.now();
+        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          stopAnalyser();
+          const finalMime = mediaRecorder.mimeType || mime || "audio/webm";
+          const blob = new Blob(audioChunks, { type: finalMime });
+          if (currentStream) { currentStream.getTracks().forEach((t) => t.stop()); currentStream = null; }
+          if (blob.size > 0) uploadVoice(blob, finalMime);
+          else { isBusy = false; setVoiceState(false); }
+        };
+        mediaRecorder.start();
+        isRecording = true;
+        setVoiceState(true, liveMode ? "Live listening..." : "Listening...", "listening");
+        startAnalyser(currentStream);
+      } catch (err) {
+        stopAnalyser();
+        disableLive();
+        appendMessage("echo", `Mic denied: ${err.message}`, { actionStatus: "failed" });
+      }
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && isRecording) {
+        isRecording = false;
+        stopAnalyser();
+        setVoiceState(true, "Thinking...", "thinking");
+        mediaRecorder.stop();
+      }
+    }
+
+    function enableLive() {
+      liveMode = true;
+      liveBtn.classList.add("active");
+      if (!isRecording && !isBusy) startRecording();
+    }
+
+    function disableLive() {
+      liveMode = false;
+      speechDetected = false;
+      liveBtn.classList.remove("active");
+      if (!replyAudio.paused) { replyAudio.pause(); replyAudio.currentTime = 0; }
+      if (isRecording) {
+        isRecording = false;
+        stopAnalyser();
+        if (mediaRecorder && mediaRecorder.state !== "inactive") {
+          mediaRecorder.onstop = () => {
+            if (currentStream) { currentStream.getTracks().forEach((t) => t.stop()); currentStream = null; }
+          };
+          mediaRecorder.stop();
+        }
+      }
+      isBusy = false;
+      setVoiceState(false);
+    }
+
+    liveBtn.addEventListener("click", () => { if (liveMode) disableLive(); else enableLive(); });
+    stopVoiceBtn.addEventListener("click", () => { if (liveMode) disableLive(); else stopRecording(); });
+    micBtn.addEventListener("click", (e) => { e.preventDefault(); if (isRecording) stopRecording(); else startRecording(); });
+
+    async function sendText(raw) {
+      const text = (raw || "").trim();
+      if (!text) return;
+      appendMessage("user", text);
+      setVoiceState(true, "Thinking...", "thinking");
+      try {
+        const res = await fetch("/ask", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ text, session_id: currentSessionId || null }),
+        });
+        const data = await res.json();
+        if (res.status === 401) { localStorage.removeItem(PIN_KEY); openPinModal(data.detail); return; }
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (data.session_id) { currentSessionId = data.session_id; localStorage.setItem(SESSION_KEY, currentSessionId); }
+        appendMessage("echo", data.reply, {
+          action: data.action,
+          toolUsed: data.tool_used,
+          actionStatus: data.action_status,
+        });
+      } catch (err) {
+        appendMessage("echo", `Error: ${err.message}`, { action: "Failed", actionStatus: "failed" });
+      } finally {
+        if (!liveMode) setVoiceState(false);
+      }
+    }
+
+    sendBtn.addEventListener("click", () => { const t = textInput.value; textInput.value = ""; sendText(t); });
+    textInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { const t = textInput.value; textInput.value = ""; sendText(t); } });
+    document.querySelectorAll(".chip[data-cmd]").forEach((c) => c.addEventListener("click", () => sendText(c.getAttribute("data-cmd"))));
+
+    // Sessions & Zero-Loss Refresh
+    async function loadSessions() {
+      try {
+        const res = await fetch("/sessions", { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        sessionsCount.textContent = `${data.count || 0}`;
+        sessionsList.innerHTML = "";
+        (data.sessions || []).forEach((s) => {
+          const item = document.createElement("div");
+          item.className = "list-item" + (s.session_id === currentSessionId ? " active" : "");
+          const title = document.createElement("span");
+          title.className = "list-item-title";
+          title.textContent = s.title || "Untitled Chat";
+          title.addEventListener("click", () => loadSession(s.session_id));
+          const del = document.createElement("button");
+          del.className = "del-btn";
+          del.type = "button";
+          del.textContent = "✕";
+          del.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            await fetch(`/sessions/${s.session_id}`, { method: "DELETE", headers: authHeaders() });
+            if (currentSessionId === s.session_id) { currentSessionId = ""; localStorage.removeItem(SESSION_KEY); clearChatDom(); showWelcomeIfEmpty(); }
+            loadSessions();
+          });
+          item.appendChild(title);
+          item.appendChild(del);
+          sessionsList.appendChild(item);
+        });
+      } catch (_) {}
+    }
+
+    async function loadSession(sid) {
+      try {
+        const res = await fetch(`/sessions/${sid}`, { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        currentSessionId = data.session_id;
+        localStorage.setItem(SESSION_KEY, currentSessionId);
+        clearChatDom();
+        (data.messages || []).forEach((m) => {
+          appendMessage(m.role, m.text, {
+            action: m.action,
+            toolUsed: m.tool_used,
+            actionStatus: m.action_status,
+          });
+        });
+        showWelcomeIfEmpty();
+        closeDrawer();
+      } catch (_) {}
+    }
+
+    newChatBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/sessions/new", { method: "POST", headers: authHeaders() });
+        if (res.status === 401) { openPinModal(); return; }
+        const data = await res.json();
+        currentSessionId = data.session_id;
+        localStorage.setItem(SESSION_KEY, currentSessionId);
+        clearChatDom();
+        showWelcomeIfEmpty();
+        closeDrawer();
+      } catch (_) {}
+    });
+
+    async function loadWaStatus() {
+      try {
+        const res = await fetch("/whatsapp-monitor/status", { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        waEnabled = Boolean(data.enabled);
+        waStatusText.textContent = `Monitor: ${waEnabled ? "ON" : "OFF"}`;
+        waToggleBtn.textContent = waEnabled ? "ON" : "OFF";
+        waToggleBtn.classList.toggle("on", waEnabled);
+        waMetaText.textContent = `Replied hashes: ${data.replied_hashes_count || 0} · Queue: ${data.queue_length || 0}`;
+      } catch (_) {}
+    }
+
+    waToggleBtn.addEventListener("click", async () => {
+      const next = !waEnabled;
+      const res = await fetch(`/whatsapp-monitor/toggle?enable=${next}`, { method: "POST", headers: authHeaders() });
+      if (res.ok) loadWaStatus();
+    });
+
+    async function loadOpenWindows() {
+      windowsList.innerHTML = "<div style='font-size:0.75rem;color:var(--muted);'>Loading...</div>";
+      try {
+        const res = await fetch("/windows", { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        windowsList.innerHTML = "";
+        (data.windows || []).slice(0, 8).forEach((w) => {
+          const row = document.createElement("div");
+          row.style.cssText = "font-size:0.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);";
+          row.textContent = `${w.active ? "● " : ""}${w.title}`;
+          windowsList.appendChild(row);
+        });
+      } catch (_) {}
+    }
+
+    refreshWinBtn.addEventListener("click", loadOpenWindows);
+
+    resetBtn.addEventListener("click", async () => {
+      await fetch("/reset", { method: "POST", headers: authHeaders() });
+      closeDrawer();
+      appendMessage("echo", "Model chat context reset panniten machi (saved history safe!).", { action: "Context Reset", actionStatus: "verified" });
+    });
+
+    async function bootstrapApp() {
+      try {
+        const res = await fetch("/");
+        if (!res.ok) return;
+        const info = await res.json();
+        connDot.classList.add("online");
+        pinRequired = Boolean(info.pin_required);
+        if (pinRequired && !getPin()) { openPinModal(); return; }
+
+        if (currentSessionId) {
+          await loadSession(currentSessionId);
+        } else {
+          const sRes = await fetch("/sessions", { headers: authHeaders() });
+          if (sRes.ok) {
+            const sData = await sRes.json();
+            if (sData.sessions && sData.sessions.length > 0) {
+              await loadSession(sData.sessions[0].session_id);
+              return;
+            }
+          }
+          showWelcomeIfEmpty();
+        }
+      } catch (_) {
+        connDot.classList.remove("online");
+        showWelcomeIfEmpty();
+      }
+    }
+
+    bootstrapApp();
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

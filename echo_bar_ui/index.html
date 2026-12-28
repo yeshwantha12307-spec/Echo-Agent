@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EchoDrive Robo Hub</title>
+    <link rel="icon" type="image/png" href="/static/echo_logo.png" />
+    <link rel="stylesheet" href="/ui/tokens.css" />
+    <link rel="stylesheet" href="/ui/styles.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <main id="bar" aria-label="EchoDrive Robo Hub">
+        <div id="hub" class="hub">
+          <div class="robo-wrap">
+            <img class="brand-icon" src="/static/echo_logo.png" alt="Echo" draggable="false" />
+            <span id="statusPill" class="status-dot" role="status" aria-label="Ready" title="Ready"></span>
+          </div>
+
+          <div class="hover-controls" aria-label="Quick controls">
+            <button id="micBtn" type="button" class="ctrl-btn mic-btn" title="Voice command (Ctrl+Shift+M)" aria-label="Voice command">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor" stroke="none"></rect>
+                <path d="M5 10a7 7 0 0 0 14 0"></path>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+                <line x1="8" y1="21" x2="16" y2="21"></line>
+              </svg>
+            </button>
+            <button id="liveVoiceBtn" type="button" class="ctrl-btn live-btn" title="Continuous Live Voice Mode" aria-label="Live Voice Mode">Live</button>
+            <button id="sendBtn" type="submit" form="command" class="ctrl-btn send-btn" title="Send (Enter)">Send</button>
+            <button id="quitBtn" type="button" class="ctrl-btn quit-btn" title="Quit Echo Bar" aria-label="Quit Echo Bar">×</button>
+          </div>
+        </div>
+
+        <form id="command" class="input-pill" autocomplete="off">
+          <input
+            id="prompt"
+            type="text"
+            placeholder="Ask Echo in Tanglish…"
+            spellcheck="false"
+            aria-label="Ask Echo in Tanglish"
+            autofocus
+          />
+        </form>
+
+        <section id="sheet" hidden aria-live="polite">
+          <div class="sheet-meta">
+            <span id="toolTag" class="tool-tag" hidden></span>
+            <button id="closeSheet" type="button" class="close-btn" title="Close (Esc)" aria-label="Close">✕</button>
+          </div>
+          <div id="transcriptLine" class="transcript-line" hidden></div>
+          <div id="replyText" class="reply-text"></div>
+
+          <div id="confirmCard" class="confirm-card" hidden>
+            <div id="confirmPrompt" class="confirm-title"></div>
+            <div class="confirm-actions">
+              <button id="approveBtn" type="button" class="btn-approve">Yes (Approve)</button>
+              <button id="cancelBtn" type="button" class="btn-cancel">No (Cancel)</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/ui/app.js"></script>
+  </body>
+</html>

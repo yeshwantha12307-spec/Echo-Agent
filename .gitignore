@@ -1,0 +1,41 @@
+﻿# Sensitive / Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Excluded Folders
+OpenSky/
+opensky-main/
+Knowledge/
+knowledge/
+
+# Python / Virtual Environment / Runtime
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+logs/
+*.log
+*.tmp
+
+# Personal Data / Contacts / DB / Tokens
+*contact*.json
+*contact*.csv
+*contact*.txt
+*.vcf
+*.db
+*.sqlite
+*.sqlite3
+credentials*.json
+token*.json
+client_secret*.json
+
+# Large Local Models & Personal Runtime Data
+models/*.gguf
+data/echo_memory.json
+data/whatsapp_state.json
+data/widget_state.json
+data/*.jsonl

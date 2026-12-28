@@ -1,0 +1,42 @@
+/* EchoDrive Custom Design Tokens (matched to EchoDrive static/index.html) */
+:root {
+  --echo-bg: #090d16;
+  --echo-surface: #111827;
+  --echo-surface-elev: #161f33;
+  --echo-surface-glass: rgba(17, 24, 39, 0.90);
+  --echo-well: rgba(9, 13, 22, 0.72);
+  --echo-border: rgba(255, 255, 255, 0.06);
+  --echo-border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Brand accents */
+  --echo-indigo: #6366f1;
+  --echo-indigo-hover: #4f46e5;
+  --echo-cyan: #06b6d4;
+  --echo-glow: rgba(99, 102, 241, 0.28);
+
+  /* Status colors */
+  --echo-ok: #10b981;
+  --echo-ok-bg: rgba(16, 185, 129, 0.14);
+  --echo-warn: #f59e0b;
+  --echo-warn-bg: rgba(245, 158, 11, 0.14);
+  --echo-danger: #ef4444;
+  --echo-danger-bg: rgba(239, 68, 68, 0.14);
+  --echo-info: #06b6d4;
+  --echo-info-bg: rgba(6, 182, 212, 0.14);
+
+  /* Typography */
+  --echo-text: #f1f5f9;
+  --echo-text-2: #cbd5e1;
+  --echo-muted: #94a3b8;
+  --echo-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+
+  /* Geometry & Motion (OpenSky-inspired snappy bar) */
+  --echo-radius-bar: 24px;
+  --echo-radius-card: 16px;
+  --echo-radius-btn: 10px;
+  --echo-radius-pill: 999px;
+  --echo-motion-fast: 160ms;
+  --echo-motion-move: 260ms;
+  --echo-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --echo-shadow: 0 22px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--echo-border);
+}
