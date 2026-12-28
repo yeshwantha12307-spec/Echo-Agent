@@ -26,7 +26,14 @@ from pydantic import BaseModel, Field
 
 import guard as echo_guard
 import main as echo_main
-from config import OLLAMA_MODEL
+from config import (
+    GROQ_API_KEY,
+    GROQ_LLM_MODEL,
+    GROQ_STT_LANGUAGE,
+    GROQ_STT_MODEL,
+    OLLAMA_MODEL,
+    mask_secrets,
+)
 from echo_loop import EchoActionLoop, up_to_next_look
 from job_scheduler import EchoJobScheduler
 from offline_brain import is_ollama_available, is_online
@@ -475,6 +482,41 @@ def serve_bar() -> FileResponse:
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="echo_bar_ui/index.html not found.")
     return FileResponse(str(index_path))
+
+
+def _tail_masked_log(path: Path, max_lines: int = 35) -> str:
+    if not path.exists():
+        return "(log file not created yet)"
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        return mask_secrets("\n".join(lines[-max_lines:]))
+    except Exception as exc:
+        return f"(failed to read log: {mask_secrets(exc)})"
+
+
+@app.get("/dashboard", include_in_schema=False)
+def serve_dashboard() -> FileResponse:
+    dash_path = UI_DIR / "dashboard.html"
+    if not dash_path.exists():
+        raise HTTPException(status_code=404, detail="echo_bar_ui/dashboard.html not found.")
+    return FileResponse(str(dash_path))
+
+
+@app.get("/api/dashboard/status")
+def api_dashboard_status() -> dict:
+    logs_dir = BASE_DIR / "logs"
+    return {
+        "status": "ok",
+        "groq_configured": bool(GROQ_API_KEY),
+        "groq_llm_model": GROQ_LLM_MODEL,
+        "groq_stt_model": GROQ_STT_MODEL,
+        "groq_stt_language": GROQ_STT_LANGUAGE,
+        "ollama_model": OLLAMA_MODEL,
+        "auto_approve_all": bool(echo_guard.AUTO_APPROVE_ALL),
+        "require_confirm_high_risk": bool(echo_guard.REQUIRE_CONFIRM_HIGH_RISK),
+        "native_log": _tail_masked_log(logs_dir / "echo_bar_native.log"),
+        "server_log": _tail_masked_log(logs_dir / "echo_bar_server.log"),
+    }
 
 
 @app.get("/api/health")

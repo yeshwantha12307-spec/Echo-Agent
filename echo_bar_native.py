@@ -31,6 +31,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -38,6 +39,7 @@ import tkinter as tk
 import urllib.error
 import urllib.request
 import wave
+import webbrowser
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageTk
@@ -87,7 +89,7 @@ RED_DOT = "#ef4444"
 CYAN_DOT = "#06b6d4"
 
 # Hub canvas dimensions
-HUB_WIDTH = 420
+HUB_WIDTH = 470
 LOGO_SIZE = 68
 
 # Single-instance mutex
@@ -468,6 +470,13 @@ class EchoRoboHubApp:
         )
         self.send_btn.pack(side=tk.LEFT, padx=2)
 
+        self.dash_btn = tk.Button(
+            self.ctrl_frame, text="Dash", bg=BTN_BG, fg=CYAN_DOT, activebackground=BTN_ACTIVE,
+            activeforeground="#ffffff", relief="flat", bd=0, padx=8, pady=3,
+            font=("Segoe UI", 9, "bold"), cursor="hand2", command=self.open_dashboard,
+        )
+        self.dash_btn.pack(side=tk.LEFT, padx=2)
+
         self.quit_btn = tk.Button(
             self.ctrl_frame, text="×", bg=BTN_BG, fg=MUTED_COLOR, activebackground="#7f1d1d",
             activeforeground="#fca5a5", relief="flat", bd=0, padx=7, pady=2,
@@ -842,6 +851,23 @@ class EchoRoboHubApp:
                 self.root.after(0, lambda: self.mic_btn.config(bg=BTN_BG, fg=CYAN_DOT))
                 if speech and buf and self._live_mode:
                     self._upload_audio_frames(buf)
+
+    def open_dashboard(self) -> None:
+        """Open EchoDrive Dashboard in Edge/Chrome `--app=` mode (fallback to default browser)."""
+        url = f"{SERVER_URL}/dashboard"
+        candidates = (
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        )
+        for exe in candidates:
+            if os.path.exists(exe):
+                try:
+                    subprocess.Popen([exe, f"--app={url}", "--window-size=1100,760"], shell=False)
+                    return
+                except Exception:
+                    pass
+        webbrowser.open(url)
 
     def quit(self) -> None:
         self._live_mode = False
