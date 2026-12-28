@@ -39,6 +39,9 @@ from config import (
     mask_secrets,
 )
 from echo_loop import EchoActionLoop, up_to_next_look
+from jarvis_briefing import generate_briefing
+from jarvis_memory import get_memory
+from jarvis_vision import describe_screen, is_vision_configured
 from job_scheduler import EchoJobScheduler
 from offline_brain import is_ollama_available, is_online
 from self_learner import apply_tanglish_fixes
@@ -196,6 +199,111 @@ def _record_workflow_status(msg: str) -> None:
     _workflow_events.append(msg)
     if len(_workflow_events) > 40:
         del _workflow_events[:-40]
+
+
+_jarvis_mem = get_memory()
+
+_JARVIS_BRIEFING_RE = re.compile(
+    r"\b(?:morning\s+briefing|status\s+report|jarvis\s+briefing|daily\s+briefing)\b",
+    re.IGNORECASE,
+)
+_JARVIS_VISION_RE = re.compile(
+    r"(?:\bscreen(?:-la|\s+la)\s+enna\s+iruk+\w*|\blook\s+at\s+(?:my\s+)?screen\b|\bread\s+this\s+error\b|\bdescribe\s+(?:my\s+)?screen\b)",
+    re.IGNORECASE,
+)
+_JARVIS_REMEMBER_RE = re.compile(
+    r"^(?:remember\s+(?:that\s+)?|nyabagam\s+vachiko\s*[:\-]?\s*)(.+)$",
+    re.IGNORECASE,
+)
+_JARVIS_RECALL_RE = re.compile(
+    r"(?:what\s+did\s+i\s+tell\s+you\s+about\s+|recall\s+|nyabagam\s+iruk+\w*\s+)(.+)$",
+    re.IGNORECASE,
+)
+
+
+def _maybe_run_jarvis_intent(user_text: str) -> dict[str, Any] | None:
+    """Handle natural JARVIS Memory, Vision, and Briefing intents."""
+    clean = (user_text or "").strip()
+    if not clean:
+        return None
+
+    if _JARVIS_BRIEFING_RE.search(clean):
+        active_jobs = sum(1 for j in _job_scheduler.list_jobs() if j.get("active"))
+        res = generate_briefing(
+            active_jobs_count=active_jobs,
+            recent_commands_count=len(_dashboard_history),
+            wake_word_enabled=bool(WAKE_WORD_ENABLED),
+            wake_word_phrase=WAKE_WORD_PHRASE,
+        )
+        return {
+            "status": "verified",
+            "reply": res["briefing"],
+            "tool": "jarvis_briefing",
+            "label": "JARVIS Briefing",
+            "needs_confirmation": False,
+            "pending_summary": None,
+            "events": ["Generated IST proactive briefing"],
+        }
+
+    if _JARVIS_VISION_RE.search(clean):
+        res = describe_screen(clean)
+        return {
+            "status": res.get("status", "verified"),
+            "reply": res.get("reply", "Screen checked."),
+            "tool": "jarvis_vision",
+            "label": "JARVIS Vision",
+            "needs_confirmation": False,
+            "pending_summary": None,
+            "events": [f"Vision: {res.get('provider') or 'local capture'}"],
+        }
+
+    m_rem = _JARVIS_REMEMBER_RE.match(clean)
+    if m_rem:
+        body = m_rem.group(1).strip()
+        if " is " in body:
+            k, v = body.split(" is ", 1)
+        elif "=" in body:
+            k, v = body.split("=", 1)
+        elif ":" in body:
+            k, v = body.split(":", 1)
+        else:
+            k, v = f"note_{int(time.time())}", body
+        saved = _jarvis_mem.remember(k.strip(), v.strip())
+        reply = (
+            f'Done mapla! "{saved["key"]}" -> "{saved["value"]}" nyabagam vachikitten.'
+            if saved.get("ok")
+            else saved.get("error", "Could not save memory.")
+        )
+        return {
+            "status": "verified" if saved.get("ok") else "failed",
+            "reply": reply,
+            "tool": "jarvis_memory",
+            "label": "Memory Saved",
+            "needs_confirmation": False,
+            "pending_summary": None,
+            "events": [reply],
+        }
+
+    m_rec = _JARVIS_RECALL_RE.search(clean)
+    if m_rec:
+        query = m_rec.group(1).strip(" ?.!")
+        hits = _jarvis_mem.recall(query)
+        if not hits:
+            reply = f'"{query}" pathi saved memory-la onnum illa mapla.'
+        else:
+            lines = [f"{h['key']}: {h['value']}" for h in hits[:3]]
+            reply = "Idhaan nyabagam irukku mapla: " + " | ".join(lines)
+        return {
+            "status": "verified",
+            "reply": reply,
+            "tool": "jarvis_memory",
+            "label": "Memory Recall",
+            "needs_confirmation": False,
+            "pending_summary": None,
+            "events": [f"Found {len(hits)} memory item(s)"],
+        }
+
+    return None
 
 
 def _maybe_run_workflow_intent(user_text: str) -> dict[str, Any] | None:
@@ -583,6 +691,11 @@ def api_dashboard_status() -> dict:
         "rms_threshold": "0.012",
         "wake_word_enabled": bool(WAKE_WORD_ENABLED),
         "wake_word_phrase": WAKE_WORD_PHRASE,
+        "jarvis_modules": {
+            "memory": True,
+            "vision": is_vision_configured(),
+            "briefing": True,
+        },
         "native_log": _tail_masked_log(logs_dir / "echo_bar_native.log"),
         "server_log": _tail_masked_log(logs_dir / "echo_bar_server.log"),
     }
@@ -592,6 +705,26 @@ def api_dashboard_status() -> dict:
 def api_dashboard_history() -> dict:
     _seed_history_from_log(BASE_DIR / "logs" / "echo_bar_server.log")
     return {"status": "ok", "items": list(reversed(_dashboard_history))}
+
+
+@app.get("/api/jarvis/briefing")
+def api_jarvis_briefing() -> dict:
+    active_jobs = sum(1 for j in _job_scheduler.list_jobs() if j.get("active"))
+    return generate_briefing(
+        active_jobs_count=active_jobs,
+        recent_commands_count=len(_dashboard_history),
+        wake_word_enabled=bool(WAKE_WORD_ENABLED),
+        wake_word_phrase=WAKE_WORD_PHRASE,
+    )
+
+
+@app.get("/api/jarvis/memory")
+def api_jarvis_memory(q: str = "", limit: int = 10) -> dict:
+    return {
+        "status": "ok",
+        "recent_context": _jarvis_mem.get_recent_context(limit=limit),
+        "facts": _jarvis_mem.recall(q) if q else _jarvis_mem.list_facts(limit=20),
+    }
 
 
 @app.get("/api/health")
@@ -633,9 +766,19 @@ def api_query(req: QueryRequest) -> dict:
             "pending_summary": None,
         }
 
+    # 1.5. Check JARVIS Memory / Vision / Briefing intents
+    _jarvis_mem.add_turn("user", user_text)
+    jv_res = _maybe_run_jarvis_intent(user_text)
+    if jv_res is not None:
+        _jarvis_mem.add_turn("assistant", jv_res["reply"], intent=jv_res.get("tool") or "")
+        echo_main._append_history_turn(user_text, jv_res["reply"])
+        _record_dashboard_history("TEXT", user_text, jv_res.get("tool") or "jarvis", jv_res.get("status") or "verified", "100%", int((time.monotonic() - t0) * 1000))
+        return jv_res
+
     # 2. Check structured Echo Bar workflow intents (dictation / safe WA / relay)
     wf_res = _maybe_run_workflow_intent(user_text)
     if wf_res is not None:
+        _jarvis_mem.add_turn("assistant", wf_res["reply"], intent=wf_res.get("tool") or "")
         echo_main._append_history_turn(user_text, wf_res["reply"])
         _record_dashboard_history("TEXT", user_text, wf_res.get("tool") or "workflow", wf_res.get("status") or "verified", "100%", int((time.monotonic() - t0) * 1000))
         return wf_res
@@ -655,6 +798,7 @@ def api_query(req: QueryRequest) -> dict:
         }
 
     needs_conf, pending_prompt = _get_pending_prompt()
+    _jarvis_mem.add_turn("assistant", reply, intent=tool or label or "chat")
     _record_dashboard_history("TEXT", user_text, tool or label or "chat", status or "verified", "—", int((time.monotonic() - t0) * 1000))
     return {
         "status": status or ("partial" if needs_conf else "verified"),
@@ -723,6 +867,14 @@ async def api_voice_ask(audio: UploadFile = File(...)) -> dict:
                 "needs_confirmation": False,
                 "pending_summary": None,
             }
+
+        _jarvis_mem.add_turn("user", transcript, intent="voice")
+        jv_res = _maybe_run_jarvis_intent(transcript)
+        if jv_res is not None:
+            jv_res["transcript"] = transcript
+            _jarvis_mem.add_turn("assistant", jv_res["reply"], intent=jv_res.get("tool") or "")
+            echo_main._append_history_turn(transcript, jv_res["reply"])
+            return jv_res
 
         wf_res = _maybe_run_workflow_intent(transcript)
         if wf_res is not None:

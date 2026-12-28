@@ -439,6 +439,12 @@
 
         <div id="replyToast" class="reply-toast"></div>
 
+        <section class="pill-row" aria-label="JARVIS Brain Modules" style="padding:2px 2px 0">
+          <span id="jvMemory" class="meta-pill">Memory: ON</span>
+          <span id="jvVision" class="meta-pill">Vision: READY</span>
+          <span id="jvBriefing" class="meta-pill">Briefing: READY</span>
+        </section>
+
         <section class="cards-3">
           <div id="voice-studio" class="card">
             <h2>Voice STT Engine</h2>
@@ -552,6 +558,10 @@
           const wwLabel = s.wake_word_phrase || "echo maach";
           document.getElementById("pillWake").textContent = `Wake: "${wwLabel}" ${s.wake_word_enabled ? "ON" : "OFF"}`;
           document.getElementById("wakeWordStatus").textContent = `"${wwLabel}" · ${s.wake_word_enabled ? "ON" : "OFF"}`;
+          const jm = s.jarvis_modules || {};
+          document.getElementById("jvMemory").textContent = `Memory: ${jm.memory === false ? "OFF" : "ON"}`;
+          document.getElementById("jvVision").textContent = `Vision: ${jm.vision ? "READY" : "NO KEY"}`;
+          document.getElementById("jvBriefing").textContent = `Briefing: ${jm.briefing === false ? "OFF" : "READY"}`;
           document.getElementById("riskPolicy").textContent = s.require_confirm_high_risk ? "CONFIRM HIGH RISK" : "AUTO_APPROVE_ALL";
           document.getElementById("nativeLog").textContent = s.native_log || "(empty)";
           document.getElementById("serverLog").textContent = s.server_log || "(empty)";
